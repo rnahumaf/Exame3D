@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Exame3D · Estúdio de malha</title>
+  <link rel="stylesheet" href="./studio.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header>
+    <div id="transport">
+      <h1>Exame3D</h1>
+      <select id="mode" aria-label="Modo do estúdio">
+        <option value="pose">Pose livre</option><option value="exam">Manobras</option>
+      </select>
+      <select class="clinical" id="maneuver" aria-label="Manobra"></select>
+      <select class="clinical" id="side" aria-label="Lado examinado">
+        <option value="-1">Lado direito</option><option value="1">Lado esquerdo</option>
+      </select>
+      <div class="clinical" id="playback">
+        <button class="clinical" id="play">Reproduzir</button>
+        <button class="clinical" id="previous" aria-label="Quadro anterior" title="Quadro anterior">←</button>
+        <button class="clinical" id="next" aria-label="Próximo quadro" title="Próximo quadro">→</button>
+        <select class="clinical" id="speed" aria-label="Velocidade">
+          <option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1">1×</option><option value="2">2×</option>
+        </select>
+        <input class="clinical" id="timeline" aria-label="Progresso da manobra" type="range" min="0" step="any">
+        <output class="clinical" id="stage"></output>
+      </div>
+    </div>
+    <select id="pose" aria-label="Pose do manequim" disabled><option>Kung fu · Garça</option></select>
+    <fieldset>
+      <legend>Camadas</legend>
+      <label><input id="clothes" type="checkbox">Roupa</label>
+      <label><input id="skin" type="checkbox" checked>Pele</label>
+      <label><input id="wire" type="checkbox" checked>Malha</label>
+      <label><input id="hair" type="checkbox">Cabelo</label>
+      <label><input id="skeleton" type="checkbox">Esqueleto</label>
+    </fieldset>
+    <span id="status" role="status" data-state="busy">Carregando</span>
+    <div class="clinical" id="inspection">
+      <div id="actor-tools">
+        <div role="group" id="actor" aria-label="Personagem em edição">
+          <button type="button" value="examiner">Examinador</button>
+          <button type="button" value="patient">Paciente</button>
+        </div>
+        <div id="layers">
+          <label><input type="checkbox" id="exam-clothes" checked>Roupa</label>
+          <label><input type="checkbox" id="exam-wire">Malha</label>
+          <label><input type="checkbox" id="exam-skeleton">Esqueleto</label>
+        </div>
+      </div>
+      <div id="joint-tools">
+        <div id="joint-info">
+          <strong id="exam-joint"></strong>
+          <span id="exam-note" role="status"></span>
+        </div>
+        <div id="sliders"></div>
+        <button id="restore-actor" type="button" title="Descartar os ajustes deste personagem no quadro atual" disabled>Restaurar pose</button>
+      </div>
+      <div id="view-tools">
+        <label><input type="checkbox" id="guides">Apoios e forças</label>
+      </div>
+    </div>
+  </header>
+  <main>
+    <canvas aria-hidden="true"></canvas>
+    <canvas id="exam-canvas" class="clinical" tabindex="0" aria-label="Manobra. Arraste para girar, use a roda para aproximar e arraste com o botão do meio para deslocar a vista."></canvas>
+    <svg class="clinical joints" id="exam-joints" role="listbox" tabindex="0" aria-label="Articulações. Use as setas para selecionar e Enter para ajustar."></svg>
+    <section tabindex="0" aria-label="Perspectiva" aria-describedby="help"><h2>Perspectiva</h2></section>
+    <section tabindex="0" aria-label="Perfil" aria-describedby="help"><h2>Perfil</h2></section>
+    <section tabindex="0" aria-label="Costas" aria-describedby="help"><h2>Costas</h2></section>
+    <aside id="selection" hidden aria-label="Movimento da articulação">
+      <select id="joint" aria-label="Articulação"></select>
+      <div id="axes"></div>
+      <div class="actions">
+        <button type="button" id="restore" title="Restaurar esta pose">Restaurar</button>
+        <button type="button" id="copy">Copiar pose</button>
+      </div>
+      <output id="notice" role="status"></output>
+    </aside>
+    <output hidden id="message"></output>
+  </main>
+  <footer>
+    <span id="help">Arraste para girar · Roda para aproximar · Shift e arraste para mover</span>
+    <span id="metrics"></span>
+    <button type="button" id="reset">Recentrar</button>
+  </footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

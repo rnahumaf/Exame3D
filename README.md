@@ -1,0 +1,98 @@
+# Exame3D
+
+Motor local para montar posições de exame físico e gerar malhas para a web. O pacote roda com Node.js 20 ou mais recente, sem dependências de execução. Inclui 32 avaliações musculoesqueléticas, a manobra de Epley para o canal posterior direito e o teste de Dix–Hallpike nos dois lados.
+
+## Inspecionar o manequim
+
+No checkout local, execute `npm start` ou `npm run dev`. O estúdio abre uma janela em [127.0.0.1:4319](http://127.0.0.1:4319/) e reutiliza a sessão ativa. Para iniciar só o servidor, use `npm start -- --no-open`. Ctrl+C encerra o servidor.
+
+A primeira pose é **Kung fu · Garça**, sem roupa ou cabelo e com os quadriláteros visíveis. As três vistas mostram o mesmo corpo. Arraste para girar, use a roda para aproximar e Shift com arraste para mover. Com o foco em uma vista, as setas giram, Shift e as setas movem, + e − ajustam o zoom e Home restaura a câmera. **Recentrar** enquadra a pose nas três vistas.
+
+1. Ative **Esqueleto**. Clique em um ponto em qualquer vista ou escolha a articulação pelo nome. Aproxime a mão para alcançar o polegar e as falanges.
+2. Arraste um anel para girar em torno do eixo local. O ponto central também permite arrastar. Arraste a letra do eixo ou o valor para os lados. Com Shift, cada pixel ajusta um décimo de grau. Para digitar, clique no valor e confirme com Enter. As setas para cima e para baixo também ajustam o valor. Fechamento da mão e oposição do polegar usam porcentagens do controle. No antebraço, zero indica a posição intermediária entre pronação e supinação.
+3. Os campos aceitam valores sem limites angulares predefinidos. Quando a pele toca outra parte do corpo ou o chão, o movimento para sem aviso. Arraste no sentido inverso para recuar.
+4. Use **Copiar pose** para copiar o JSON com o lado, a articulação, o eixo, os valores e as câmeras. **Restaurar** recupera a pose de partida. Trocar de pose também limpa os ajustes.
+
+Salve os módulos do motor, as poses ou os arquivos GLB do projeto para atualizar a janela. O estúdio preserva as câmeras e as edições da sessão. Uma falha ao carregar a malha mantém o último quadro válido até a próxima gravação. Salvar apenas uma cena externa do Blender não altera os arquivos usados pelo estúdio.
+
+### Inspecionar uma manobra
+
+Escolha **Manobras** ou abra a [gaveta anterior no estúdio local](http://127.0.0.1:4319/studio/index.html?manobra=gaveta-anterior). Selecione a avaliação e o lado do paciente. Use a barra para buscar um instante e as setas para avançar ou voltar um quadro. Arraste com o botão do meio ou com Shift para deslocar a vista. **Recentrar** desfaz o deslocamento.
+
+Escolha **Examinador** ou **Paciente** na barra superior e ative **Esqueleto**. Clique em qualquer articulação do personagem, inclusive nos dedos de ambas as mãos. Para alcançar pontos próximos, use a roda para ampliar ou pressione Tab até chegar ao esqueleto, percorra os pontos com as setas e pressione Enter para ajustar. **Roupa** e **Malha** guardam a preferência de cada personagem.
+
+Ao selecionar um punho, uma mão ou um dedo, use **Focar mão** para ampliar a mão e ver apenas as articulações dela. **Voltar à vista** recupera a câmera anterior.
+
+Arraste um anel na cena ou ajuste os campos **X**, **Y** e **Z** no topo como em **Pose livre**. Cada articulação mostra os eixos disponíveis. Os ajustes do polegar indicam a diferença em graus em relação à pose do quadro. O movimento manual para ao encontrar o próprio corpo, o outro personagem, o chão, a maca ou o apoio da cabeça. Um apoio que já existe no quadro pode impedir o giro. Para soltar a região, afaste primeiro o personagem que a segura. **Restaurar pose** descarta os ajustes do personagem selecionado. Reproduzir ou mudar de quadro descarta os ajustes temporários dos dois personagens.
+
+### Superfície e contatos do estúdio
+
+A base [hm08.glb](src/exame-fisico/hm08.glb) conserva os 13.378 quadriláteros da superfície corporal do MakeHuman. [bind-hm08.js](src/exame-fisico/bind-hm08.js) ajusta a malha ao esqueleto depois de uma subdivisão Catmull–Clark. A superfície resultante tem 53.514 vértices e 53.512 quadriláteros. O estúdio usa o esqueleto, os olhos e os tênis do GLB das demonstrações. As alterações do estúdio são locais e não modificam as cenas publicadas.
+
+**Roupa** veste a superfície inteira. A camiseta e a calça têm malhas próprias. **Cabelo** ativa fios de comprimentos diferentes com raízes presas aos triângulos da cabeça. Mova o ombro ou incline o pescoço e solte o controle para observar como o tecido e os fios se acomodam. **Pele** aplica textura e luz direcional e permite voltar à superfície cinza. Cada opção funciona de forma independente.
+
+A gravidade acompanha o eixo vertical do mundo. Girar a câmera só muda a vista. Para inspecionar uma pose deitada, defina `posture` na pose em [studio/poses.js](studio/poses.js). Os valores são `standing` (padrão), `supine` (barriga para cima), `lateral` (de lado) e `prone` (barriga para baixo). O contato dos fios com a cabeça é aproximado. O estúdio não simula a pressão de um travesseiro ou de uma maca.
+
+A base já acompanha o projeto. Para reconstruí-la a partir da revisão indicada em [NOTICE](NOTICE), execute `node studio/import-base.js` com acesso à rede. A conversão substitui `hm08.glb`. Incorpore mudanças de forma ao gerador ou ao ajuste da malha para preservá-las em futuras reconstruções.
+
+As faixas de [articulation.js](src/exame-fisico/articulation.js) continuam na validação das poses de partida. Os ajustes manuais do estúdio podem ultrapassá-las. Foram escolhidas com apoio das [tabelas de goniometria de Norkin e White](https://fadavispt.mhmedical.com/content.aspx?bookid=1964&sectionid=147190212), dos [dados de mobilidade do CDC](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html) e da [revisão sobre movimentos da coluna](https://pmc.ncbi.nlm.nih.gov/articles/PMC4528505/). A geometria, o esqueleto e os controles disponíveis também restringem as faixas. Esses valores não estabelecem limites clínicos individuais.
+
+O estúdio testa o trajeto em etapas e refina a posição onde detectou o primeiro contato. **Pose livre** usa os triângulos da pele subdividida. Em **Manobras**, o cálculo entre corpos e no próprio corpo usa a malha de movimento com 13.378 quadriláteros. A roupa, os tênis e os fios de cabelo ficam fora desse cálculo. Contatos breves ou dobras pequenas podem passar entre as amostras. O estúdio não calcula equilíbrio.
+
+## Gerar uma pose
+
+Execute os comandos na raiz do projeto. A entrada e a resposta da linha de comando usam JSON. Em caso de erro, o processo escreve o motivo em `stderr` e devolve código 1.
+
+```powershell
+node cli.js describe
+'{"pose":{"elbow":90,"pron":-90},"side":"D"}' | node cli.js validate
+'{"id":"hawkins-kennedy","progress":1,"side":"E","colors":{"patient":{"shirt":"#486e92"}}}' | node cli.js export exame.glb
+'{"id":"dix-hallpike","progress":2}' | node cli.js export direita.glb
+```
+
+`describe` lista identificadores, etapas, lados disponíveis, perfil, unidades e limites dos controles. Use uma destas entradas por vez.
+
+- Para uma demonstração, informe `id` e `progress`. A primeira etapa é 0. Valores fracionários interpolam a pose. Em Dix–Hallpike, 2 e 5 correspondem às posições de teste à direita e à esquerda. Para omitir o examinador, use `"examiner":false`.
+- Para uma pose livre, informe `pose` com os canais desejados. A postura `posture` aceita `standing`, `supine`, `lateral` ou `prone`. Ângulos em graus, distâncias em metros. Em um braço estendido, `pron:0` deixa a palma para a frente. O polegar aponta para cima em `elbow:90` e `pron:-90`.
+- `side` aceita `D` ou `E` do paciente em poses livres e exames unilaterais. Omita o campo quando o protocolo definir os lados.
+- `colors` aceita `patient` e `examiner`. Cada um pode definir `shirt`, `trousers` e `sneakers` em `#RRGGBB`. O parâmetro `fit` usa `regular` ou `tight`.
+
+`validate` calcula a superfície e confere a exportação em memória. `export` cria um arquivo GLB estático, com uma malha por pessoa e cores por vértice. Escolha um caminho novo. O arquivo inclui as superfícies visíveis da pose. Maca, guias, iluminação e animação pertencem ao visualizador.
+
+## Animar na web
+
+Sirva o diretório `src` por HTTP ou use um empacotador compatível com módulos ES e arquivos GLB. No exemplo, a página contém um elemento `canvas`. Reaproveite as superfícies durante a sequência. O motor atualiza seus buffers a cada chamada.
+
+`loadExamSurfaces()` usa a superfície do estúdio, com roupas separadas e uma amostra dos fios de cabelo. O site pode calcular as poses em segundo plano com `poseStream()` e interpolar as posições entre amostras. `loadBodySurfaces()` continua disponível para a malha compacta usada na exportação pela linha de comando.
+
+```js
+import { frameAt, loadExamSurfaces } from './src/index.js';
+import { OrbitCamera, SceneRenderer } from './src/manobras-vestibulares/engine.js';
+
+const canvas = document.querySelector('canvas');
+const renderer = new SceneRenderer(canvas);
+const camera = new OrbitCamera(canvas);
+camera.set('iso');
+const bodies = await loadExamSurfaces();
+let start, previous;
+function draw(time) {
+  start ??= time;
+  const progress = Math.min(5, (time - start) / 2400);
+  const elapsed = previous === undefined ? 0 : (time - previous) / 1000;
+  const scene = frameAt({ id: 'dix-hallpike', progress, elapsed }, bodies);
+  renderer.draw(scene.meshes, camera);
+  previous = time;
+  if (progress < 5) requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+```
+
+Na API de baixo nível `frameAt`, o eixo X positivo aponta para a esquerda anatômica. Use `side: -1` para a direita ou `side: 1` para a esquerda. Fora do navegador, passe os bytes do ativo como segundo argumento de `generate(request, bytes)` ou em `loadBodySurfaces({bytes})`. Use `elapsed: 0` para obter uma posição reproduzível depois de um salto na sequência.
+
+## Modelo e limites
+
+O perfil inicial `adult-male-light` usa a mesma anatomia nos dois papéis. O esqueleto, os contatos e a inércia da roupa são independentes por pessoa. O ativo inclui a variação com pernas expostas para as avaliações de quadril, joelho, tornozelo e pé. A identidade do perfil e as peças ficam em `src/exame-fisico/appearance.js`. Um novo perfil precisa de malha, pesos, limites, apoios e correções de pose compatíveis. Só o perfil inicial está disponível.
+
+O motor valida os controles, as relações articulares e os contatos previstos nos protocolos. O tecido usa gravidade, amortecimento e restrições de comprimento sobre a superfície ajustada à pose. Os contatos e as dobras são aproximações. A cobertura de colisões é parcial, especialmente em poses livres. As amplitudes descrevem o manequim e não determinam limites clínicos individuais. Confira visualmente os movimentos antes de publicar.
+
+Execute `npm test` para verificar poses intermediárias, os dois lados, o tecido, as cores e a exportação. O código próprio usa [Apache 2.0](LICENSE). A base MakeHuman usa CC0 1.0 conforme [NOTICE](NOTICE).

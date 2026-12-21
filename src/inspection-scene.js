@@ -1,0 +1,116 @@
+import { sweep, cycle, roomSupports } from './contact-sweep.js';
+import { skinSweep } from './skin-sweep.js';
+import { FINGER } from './exame-fisico/anatomy.js';
+import { inspectPose } from './inspection-pose.js';
+import { frameAt } from './exame-fisico/runtime.js';
+
+// Mattress contact can flatten the entire distal limb if a manual
+// rotation sends a joint below the pad. Keep the mesh attached to its
+// skeleton in that case. The original maneuver keeps all its contacts.
+function support(table,rig) {
+  if(!table)return table;
+  const {center:c,size:s}=table;
+  const below=({p})=>p[1]<c[1]+s[1]/2-.01 && Math.abs(p[0]-c[0])<s[0]/2 && Math.abs(p[2]-c[2])<s[2]/2;
+  return Object.values(rig.nodes).some(below)?null:table;
+}
+
+// Always solve the original pair first. Manual articulation is a local
+// inspection of a frozen frame. Feeding a moved knee into the reach solver
+// would drag the other character along, or reject an unreachable grip.
+export function inspectionScene({manual=false}={}) {
+  let inputs,changes, channels, overrides, posing;
+  function prepare(state) {
+    changes=state.variant?JSON.parse(state.variant):{};
+    inputs={};
+    overrides={};
+    return channels={};
+  }
+  function poseTransform(role,skeleton,pose,m,side,head) {
+    if(posing)return skeleton;
+    inputs[role]=[skeleton,pose,m,side,head];
+    const frame=inspectPose(...inputs[role],changes[role],manual);
+    channels[role]=frame.rig;
+    if(!frame.moved)return frame.skeleton;
+    overrides[role]=frame;
+    return skeleton;
+  }
+  function move(request,surfaces,args,scene) {
+    const {role,code,value}=request;
+    if(!inputs[role] || !Object.hasOwn(channels[role].values,code))return;
+    const otherTag=role==='patient'?'examiner':'body';
+    const other=scene.meshes.find(mesh=>mesh.material===1 && mesh.tag===otherTag);
+    const [,pose,m,side,,table]=args[role];
+    const edits={...changes[role]};
+    const start=channels[role].values[code];
+    const previous=changes[role]??{};
+    if(start===value) {channels.accepted=previous;return;}
+    const grip=code.endsWith('.grip') && code.split('.')[0];
+    function set(n) {
+      edits[code]=n;
+      if(!grip)return;
+      // Carry the individual finger offsets from the accepted frame.
+      for(let i=0;i<4;i++)for(const [j,span] of FINGER.flexionDegrees.entries()) {
+        const key=grip+'.f'+i+j;
+        edits[key]=channels[role].values[key]+(n-start)*span/100;
+      }
+    }
+    function apply(edited,pad) {
+      const frame=inspectPose(...inputs[role],edited,true);
+      const mesh=surfaces[role](frame.skeleton,pose,m,side,frame.cranial,support(pad,frame.rig));
+      return {frame,mesh};
+    }
+    // Check the unconformed skin against the mattress. Seating it on the
+    // support before the query would make a penetration invisible.
+    const before=apply(changes[role],null);
+    const blocked=skinSweep(before.mesh.geometry,other?.geometry,roomSupports(scene.meshes));
+    const result=sweep(start,value,n=>{
+      set(n);
+      apply(edits,null);
+      return blocked();
+    },cycle(code));
+    channels.contact=result.contact;
+    if(result.value===start) {
+      // The examiner solver displaces both skins. Recreate that exact
+      // seating before restoring any existing manual overrides.
+      surfaces.patient(...args.patient);
+      if(args.examiner)surfaces.examiner(...args.examiner);
+      repose(surfaces,args);
+      channels.accepted=previous;
+      return;
+    }
+    set(result.value);
+    const {frame}=apply(edits,table);
+    channels[role]=frame.rig;
+    channels.accepted=edits;
+  }
+  function repose(surfaces,args) {
+    for(const [role,{skeleton,cranial,rig}] of Object.entries(overrides)) {
+      const [,pose,m,side,,table]=args[role];
+      surfaces[role](skeleton,pose,m,side,cranial,support(table,rig));
+    }
+  }
+  function render(state,surfaces) {
+    const args={};
+    const collect=role=>(...data)=>{
+      args[role]=data;
+      return surfaces[role](...data);
+    };
+    // The worker normally omits room geometry. Include it for the sweep
+    // only. The stream transfers skinned actors, never room primitives.
+    const sample=manual && changes.request?{...state,room:true}:state;
+    return frameAt(sample,{
+      advance:surfaces.advance, patient:collect('patient'),examiner:collect('examiner'),
+      dress(scene) {
+        posing=true;
+        try {
+          // Repose before dressing so the eyes, shoes, hair and garments
+          // use the same transformed chain. Actor meshes are reused in place.
+          repose(surfaces,args);
+          if(manual && changes.request)move(changes.request,surfaces,args,scene);
+          surfaces.dress(scene);
+        } finally {posing=false;}
+      },
+    });
+  }
+  return {poseTransform,prepare,render};
+}

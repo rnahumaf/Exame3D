@@ -1,0 +1,28 @@
+{
+  "name": "exame3d",
+  "version": "0.1.0",
+  "description": "Motor para demonstrações de exame físico em 3D",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./web": "./src/manobras-vestibulares/engine.js",
+    "./asset": "./src/exame-fisico/manequim.glb"
+  },
+  "bin": {
+    "exame3d": "./cli.js"
+  },
+  "files": [
+    "src",
+    "cli.js",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node studio/start.js",
+    "dev": "node studio/start.js",
+    "test": "node --test"
+  }
+}
