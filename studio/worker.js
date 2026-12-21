@@ -1,8 +1,7 @@
 import { loadStudio } from './body.js';
 import { scene, clothLayers, hairLayer, skinMapping } from './scene.js';
-import { poses } from './poses.js';
+import { manualAngles, poses } from './poses.js';
 import { thumbAngles } from '../src/exame-fisico/extremities.js';
-import { presetAngles } from '../src/exame-fisico/articulation.js';
 
 async function bytes(path) {
   const response = await fetch(new URL(path,import.meta.url));
@@ -12,7 +11,7 @@ async function bytes(path) {
 let model,revision;
 self.onmessage = async ({data:{id,serial,values,edit,seconds,hair,clothes,needMapping}}) => {
   try {
-    model ??= Promise.all([bytes('../src/exame-fisico/manequim.glb'),bytes('../src/exame-fisico/hm08.glb')])
+    model ??= Promise.all(['manequim','hm08','mhr-hand'].map(name=>bytes('../src/exame-fisico/'+name+'.glb')))
       .then(parts=>loadStudio(...parts));
     if (seconds!==undefined) {
       if (serial!==revision) return;
@@ -24,18 +23,22 @@ self.onmessage = async ({data:{id,serial,values,edit,seconds,hair,clothes,needMa
     }
     revision=serial;
     const selected = Object.hasOwn(poses,id) ? id : 'crane';
-    const initial = presetAngles(poses[selected]);
+    const initial = manualAngles(selected);
     // Keep existing poses made before the thumb gained separate hinges.
     if(values)for(const side of ['right','left']) {
       const {lift,fold}=thumbAngles(values[side+'.thumb']/100,values[side+'.grip']/100);
       values[side+'.thumbLift']??=lift;
       values[side+'.thumbFold']??=fold;
     }
+    // A control added or retired on hot reload must not reset unrelated
+    // edits. Only current numeric fields can enter the manual skeleton.
+    const saved=selected===id && values;
+    values={...initial};
     let fallback=false;
-    if (!values || selected!==id) values=initial;
-    else if (!Object.keys(initial).every(code=>Number.isFinite(values[code])) ||
-             Object.keys(values).some(code=>!Object.hasOwn(initial,code))) {
-      fallback=true;values=initial;
+    if(saved)for(const code of Object.keys(initial)) {
+      if(!Object.hasOwn(saved,code))continue;
+      if(Number.isFinite(saved[code]))values[code]=saved[code];
+      else fallback=true;
     }
     if(edit && !Object.hasOwn(initial,edit.code))throw Error('Controle desconhecido.');
     const actor=await model;

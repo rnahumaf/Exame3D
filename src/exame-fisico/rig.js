@@ -1,5 +1,5 @@
 import { RAD, clamp, smooth, m4, v3, chain, place, segmentMatrix } from '../manobras-vestibulares/math.js';
-import { ANATOMY, ANATOMICAL_MODEL, FINGER, LEG_SHAFTS, PATIENT_REST, examTable } from './anatomy.js';
+import { ANATOMY, ANATOMICAL_MODEL, FINGER, LEG_SHAFTS, PATIENT_REST, examTable, fingerChain } from './anatomy.js';
 import { applyPose, validateSkeleton, PoseValidationError } from './pose.js';
 import { schematicContact } from './grasp.js';
 import { CRANIUM, HEAD_BIND, headFrames, headrest } from './head.js';
@@ -128,10 +128,11 @@ function addSchematicBody(k,p,m,side,add,ball,cranial){
   // Four articulated fingers; thumb opposition and fist closure are independent.
   const grip=handGrip(f,p,m,armActive);
   for(let i=0;i<4;i++){
-   const [base,mid,end]=fingerFrames(f.wrist,s,f.curl?.[i]??grip,i,f.digits?.[i]);
-   rod(base,[0,0,0],[0,-FINGER.proximal[i],0],FINGER.radii[0],C.skin);
-   rod(mid,[0,0,0],[0,-FINGER.middle,0],FINGER.radii[1],C.skin);
-   rod(end,[0,0,0],[0,-FINGER.distal,0],FINGER.radii[2],C.light);
+   const {meta,joints}=fingerChain(f,s,grip,i);
+   rod(m4.identity(),meta.slice(12,15),joints[0].slice(12,15),.012,C.light);
+   FINGER.rays[i].lengths.forEach((length,j)=>{
+    rod(joints[j],[0,0,0],[0,-length,0],FINGER.radii[j],j===2?C.light:C.skin);
+   });
   }
   const {saddle,base,knuckle,tip}=f.thumb;
   rod(m4.identity(),saddle,base,.013,C.skin);

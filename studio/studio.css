@@ -142,6 +142,7 @@ section:focus-visible{outline-offset:-3px}
 .axis-X{--axis:#b42d38;--wash:#ffeded}
 .axis-Y{--axis:#197240;--wash:#e6f5eb}
 .axis-Z{--axis:#245da5;--wash:#eaf2ff}
+.axis-F,.axis-O{--axis:var(--accent);--wash:#e8f5f6}
 .orbit{stroke:var(--axis);stroke-width:2.1}
 .orbit.chosen{stroke-width:3.5}
 .grab-ring{stroke:transparent;pointer-events:stroke;stroke-width:12}

@@ -9,19 +9,38 @@ async function bytes(name) {
   const file=await readFile(new URL('../src/exame-fisico/'+name+'.glb',import.meta.url));
   return file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
 }
-const surfaces=await loadExamSurfaces({base:await bytes('hm08'),rig:await bytes('manequim')});
+const surfaces=await loadExamSurfaces({base:await bytes('hm08'),rig:await bytes('manequim'),hand:await bytes('mhr-hand')});
 const parts=(scene,material)=>scene.meshes.filter(m=>m.material===material);
+
+test('as duas costuras do punho permanecem fechadas nas duas resoluções',()=>{
+  const [skin]=parts(frameAt({id:'phalen',progress:1},surfaces),1);
+  const {indices,motionIndices,positions,colors,detail}=skin.geometry;
+  assert.equal(colors.length,positions.length);
+  assert.equal(detail.length,positions.length/3*4);
+  for(const triangles of [indices,motionIndices]) {
+    const unmatched=new Set();
+    for(let i=0;i<triangles.length;i++) {
+      const a=triangles[i],b=triangles[i%3===2?i-2:i+1];
+      if(unmatched.delete(b*65536+a))continue;
+      assert.notEqual(a,b);
+      assert.ok(!unmatched.has(a*65536+b));
+      unmatched.add(a*65536+b);
+    }
+    assert.equal(unmatched.size,0);
+  }
+});
 
 test('as duas pessoas usam a mesma pele, com poses, roupas e fios independentes',()=>{
   for(const [id,progress] of [['hawkins-kennedy',1],['rotacao-externa',1],['rotacao-externa-passiva',3]]) {
     for(const side of [-1,1]) {
       const scene=frameAt({id,side,progress},surfaces);
       const [a,b]=parts(scene,1).map(m=>m.geometry);
-      assert.equal(a.positions.length,53514*3);
+      assert.equal(a.positions.length,58936*3);
       assert.equal(a.indices,b.indices);
       assert.equal(a.detail,b.detail);
       assert.notEqual(a.positions,b.positions);
-      assert.equal(a.motionIndices.length,13378*6);
+      assert.equal(a.indices.length,58934*6);
+      assert.equal(a.motionIndices.length,171204);
       assert.equal(parts(scene,4).length,4);
       assert.equal(parts(scene,2).length,2);
       assert.equal(parts(scene,3).length,2);

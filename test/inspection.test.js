@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {controls,inspectPose} from '../src/inspection-pose.js';
+import {controls,inputsFor,inspectPose} from '../src/inspection-pose.js';
 import {inspectionScene} from '../src/inspection-scene.js';
 import {loadExamSurfaces} from '../src/exame-fisico/exam-surfaces.js';
 import {m4,v3,RAD} from '../src/manobras-vestibulares/math.js';
@@ -28,18 +28,22 @@ function frame(id,edits={},side=-1) {
 const distance=(a,b)=>v3.length(v3.sub(a,b));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7, a+' ≠ '+b);
 
-test('os dois personagens permitem editar os 50 pontos e os 72 eixos de cada quadro',()=>{
+test('cada um dos 58 pontos dos dois personagens oferece os três eixos locais e mantém os controles de preensão',()=>{
   for(const [id,side] of [['gaveta-anterior',-1],['gaveta-posterior',1],['jobe',1],['epley',-1]]) {
     const view=frame(id,{},side);
     for(const [role,args] of Object.entries(inputs)) {
       const rig=view[role];
-      assert.equal(Object.keys(rig.nodes).length,50);
-      assert.equal(Object.keys(rig.values).length,72);
+      assert.equal(Object.keys(rig.nodes).length,58);
+      assert.equal(Object.keys(rig.values).length,178);
       for(const joint of Object.values(controls)) {
         const node=rig.nodes[joint.id];
-        assert.equal(node.axes.length,joint.fields.length);
-        for(const [i,{code}] of joint.fields.entries()) {
+        assert.deepEqual(joint.fields.map(f=>f.axis),['X','Y','Z']);
+        assert.equal(node.axes.length,3);
+        for(let i=0;i<3;i++){
           near(v3.length(node.axes[i]),1);
+          near(v3.dot(node.axes[i],node.axes[(i+1)%3]),0);
+        }
+        for(const {code,axis} of inputsFor(joint)) {
           const [lo,hi]=rig.ranges[code], v=rig.values[code];
           const step=Math.min(5,Math.max(v-lo,hi-v));
           assert.ok(step>0,code);
@@ -47,7 +51,10 @@ test('os dois personagens permitem editar os 50 pontos e os 72 eixos de cada qua
           assert.ok(requested>=lo && requested<=hi,code);
           const after=inspectPose(...args,{[code]:requested}).rig;
           near(after.values[code],requested);
-          assert.notDeepEqual(after.paths,rig.paths,id+' · '+role+' · '+code);
+          // A terminal phalanx can turn on its own axis with a fixed tip.
+          if(axis==='Y' && (joint.fine || joint.id.endsWith('.hallux'))) {
+            assert.ok(distance(after.nodes[joint.id].axes[0],node.axes[0])>.01,code);
+          } else assert.notDeepEqual(after.paths,rig.paths,id+' · '+role+' · '+code);
         }
       }
     }
@@ -92,8 +99,8 @@ test('a abertura e a flexão da MCF preservam o metacarpo e as falanges',()=>{
     const pose=values=>inspectPose(...args,Object.fromEntries(Object.entries(values).map(([k,v])=>[prefix+k,v]))).rig;
     const p=(rig,node)=>rig.nodes[prefix+node].p;
     const start=pose({mcp:0}),bent=pose({mcp:30});
-    assert.equal(start.nodes[prefix+'mcp'].axes.length,1);
-    assert.equal(start.nodes[prefix+'base'].axes.length,2);
+    assert.equal(start.nodes[prefix+'mcp'].axes.length,3);
+    assert.equal(start.nodes[prefix+'base'].axes.length,3);
     assert.ok(!Object.hasOwn(start.values,prefix+'lateral'));
     assert.deepEqual(p(pose({mcp:0,lateral:30}),'ip'),p(start,'ip'));
     for(const joint of ['wrist','base','mcp'])assert.deepEqual(p(start,joint),p(bent,joint));

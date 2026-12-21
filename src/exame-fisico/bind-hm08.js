@@ -1,6 +1,8 @@
 import { clamp, lerp, m4, smooth, v3 } from '../manobras-vestibulares/math.js';
 import { thumbFrames, THUMB, THUMB_BIND } from './extremities.js';
-import { ANATOMY, FINGER, fingerSocket, thumbSkinOrigin } from './anatomy.js';
+import { ANATOMY, FINGER, thumbSkinOrigin } from './anatomy.js';
+import { fingerGuides, fitFingers } from './finger-fit.js';
+import { handRelief } from './hand-relief.js';
 import { shapeHead } from './appearance.js';
 import { armWeights, wristFit } from './body-surface.js';
 import { shoulderFit } from './shoulder-fit.js';
@@ -80,7 +82,7 @@ function nativeThumb(landmarks) {
   };
 }
 
-function upperLimb(marks) {
+function upperLimb(marks,guides) {
   const joint = name => marks['l-'+name];
   const shoulder = joint('shoulder'), elbow = joint('elbow'), wrist = joint('hand');
   const lateral = normalize(cross(sub(shoulder,elbow),sub(wrist,elbow)));
@@ -93,10 +95,7 @@ function upperLimb(marks) {
   const twist = Math.atan2(dot(end.lateral,fore.front),dot(end.lateral,fore.lateral));
   const hand = fingers.map((points,f) => {
     if (!f) return null;
-    const j = f-1;
-    const [dx,dy] = fingerSocket(1,j);
-    const x = ANATOMY.shoulderWidth/2+dx, y = ANATOMY.shoulderHeight-ANATOMY.upperArm-ANATOMY.forearm+dy;
-    const bind = [[x,y,0],[x,y-FINGER.proximal[j],0],[x,y-FINGER.proximal[j]-.022,0],[x,y-FINGER.proximal[j]-.04,0]];
+    const bind = guides[f-1];
     return points.slice(0,3).map((p,k) => {
       const base = frame(p,points[k+1],radial);
       const target = frame(bind[k],bind[k+1],[1,0,0]);
@@ -264,7 +263,7 @@ function thumbBinding({positions,bones,joints,weights},s) {
     const weight=ramp(45,220,w)*ramp(-.023,.009,t);
     if(!weight)continue;
     // Ring centres sit slightly off the compact shaft in the bind pose.
-    skin.push({i,weight,t,x:x-s*.002,z:z+.001,u,v:-v-offset,h,
+    skin.push({i,weight,shaft:weight*ramp(.006,.028,t),t,x:x-s*.002,z:z+.001,u,v:-v-offset,h,
       m:ramp(-.016,.016,t),d:ramp(THUMB.proximal-.014,THUMB.proximal+.013,t)});
   }
   function boneFrame(dir,guide) {
@@ -277,17 +276,19 @@ function thumbBinding({positions,bones,joints,weights},s) {
     const last=normalize(sub(thumb.tip,thumb.knuckle));
     const near=boneFrame(second,thumb.cmc),far=boneFrame(last,thumb.mcp);
     const ip=add(start,sub(thumb.knuckle,thumb.base));
-    const side=thumb.flexionAxis,away=cross(side,second),rim=cross(side,first);
+    const side=thumb.flexionAxis ?? normalize(cross(first,second)),away=cross(side,second),rim=cross(side,first);
     // Undo just the MCP bend to carry the transverse axes back to
     // the metacarpal without rotating the skin around the thumb.
     const back=x=>add(scale(side,dot(x,side)),scale(rim,dot(x,away)));
     const meta={dir:first,x:back(near.x),z:back(near.z)};
-    for(const {i,weight,t,x,z,u,v,h,m,d} of skin) {
+    for(const {i,weight,shaft,t,x,z,u,v,h,m,d} of skin) {
+      const gain=thumb.flexionAxis?weight:shaft;
+      if(!gain)continue;
       for(let k=0;k<3;k++){
         const a=start[k]+meta.dir[k]*t+meta.x[k]*x+meta.z[k]*z;
         const b=start[k]+near.dir[k]*t+near.x[k]*x+near.z[k]*z;
         const c=ip[k]+far.dir[k]*v+far.x[k]*u+far.z[k]*h;
-        world[i+k]=lerp(world[i+k],lerp(lerp(a,b,m),c,d),weight);
+        world[i+k]=lerp(world[i+k],lerp(lerp(a,b,m),c,d),gain);
       }
     }
     return {first,rim};
@@ -297,17 +298,22 @@ function thumbBinding({positions,bones,joints,weights},s) {
 // Spread thumb opposition over the first metacarpal and thenar pad. The
 // wrist-to-thumb blend alone can turn the proximal web back on itself.
 // Restrict redistribution to the web. Preserve the distal pulp and nail.
-function thenar(model, arm, shaft) {
+function handFolds(model, arm, shaft) {
   const { positions:p, quads } = model;
   const rings = Array.from(arm, () => []);
   for (let i=0;i<quads.length;i++) rings[quads[i]].push(3*quads[(i&~3)+((i+1)&3)]);
   const bind={1:thumbBinding(model,1),'-1':thumbBinding(model,-1)};
   const guide=model.bones.find(b=>b.name==='thumb0.L').inverse;
-  const hands = {1:[], '-1':[]};
+  const hands = {1:[], '-1':[]}, palms = {1:[], '-1':[]};
+  const webs=FINGER.rays.slice(1).map(({socket},j)=>(socket[0]+FINGER.rays[j].socket[0])/2);
   for (let j=0,i=0;j<arm.length;j++,i+=3) {
+    if(!arm[j])continue;
     const x=Math.abs(p[i])-ANATOMY.shoulderWidth/2;
     const y=p[i+1]-(ANATOMY.shoulderHeight-ANATOMY.upperArm-ANATOMY.forearm);
     const z=p[i+2];
+    const web=.68*arm[j]*ramp(.061,.089,-y)*ramp(.137,.111,-y)*ramp(-.010,.003,z)*ramp(.051,.036,x);
+    if(web>.001)palms[Math.sign(p[i])].push({i,ring:rings[j],
+      influence:webs.map(center=>web*ramp(.042,.018,Math.abs(center-x)))});
     const blend=arm[j]*ramp(0,.033,x)*ramp(.005,-.02,y)*ramp(-.105,-.069,y);
     if (blend<.001) continue;
     const pad=ramp(.005,.027,x)*ramp(.06,.032,x)*ramp(.006,-.027,y)*ramp(-.06,-.033,y)*ramp(-.014,.012,z);
@@ -348,6 +354,16 @@ function thenar(model, arm, shaft) {
   }
   return (world,limbs,authored,frames)=>{
     for (const s of [-1,1]) {
+      // Free the shared web when one finger bends away from its neighbour.
+      // Use relative shaft directions so closing them together leaves
+      // the knuckles and the other hand alone.
+      if(frames) {
+        const suffix=s<0?'.R':'.L';
+        const axes=FINGER.rays.map((_,f)=>frames['finger'+f+'_0'+suffix].slice(4,7));
+        const stretch=webs.map((_,f)=>ramp(.97,.04,dot(axes[f],axes[f+1])));
+        if(stretch.some(Boolean))smoothPatch(world,palms[s],54,({influence:w})=>
+          Math.max(w[0]*stretch[0],w[1]*stretch[1],w[2]*stretch[2]));
+      }
       const limb=limbs[s];
       // Editing a single finger in the inspector also produces a digits array.
       // Keep the original palm treatment when that hand had no authored grip.
@@ -389,6 +405,9 @@ function thenar(model, arm, shaft) {
         world[i+1]+=b*gain;
         world[i+2]+=c*gain;
       }
+      // Even when no metacarpal correction is active, the IP and pulp
+      // must follow the anatomical hinge instead of the old GLB guide.
+      if(!thumb.flexionAxis)bind[s](world,thumb,start);
       if(!span)continue;
       smoothPatch(world,cushion[s],28,v=>.62*span*v.bridge);
       smoothPatch(world,cushion[s],16,v=>.7*span*v.join);
@@ -459,7 +478,7 @@ function baseMesh(buffer) {
 
 export function bindBody(buffer,{bones,names,palette}) {
   const {indices,quads,size,points,regions,landmarks} = baseMesh(buffer);
-  const armPoint = upperLimb(landmarks);
+  const armPoint = upperLimb(landmarks,fingerGuides(bones));
   const fitThumb = nativeThumb(landmarks);
   // The compact GLB has two thumb bones. Add the missing first ray
   // only to the full bind. Never mutate the source or its accessories.
@@ -535,13 +554,16 @@ export function bindBody(buffer,{bones,names,palette}) {
     materials:new Uint8Array(size).fill(names.indexOf('skin')), tints:new Uint8Array(4*size).fill(255),
     correctives:[], smoothing:[]};
   buildRelaxation(positions,quads,bindSmooth)(positions,14);
+  fitFingers(model);
   const relax = buildRelaxation(positions,quads,poseSmooth);
   model.fitShoulders = shoulderFit(model,regions.arm);
   model.fitWrists = wristFit(model);
-  const shapeThumb = thenar(model,regions.arm,shaft);
+  const shapeHands = handFolds(model,regions.arm,shaft);
+  const relief = handRelief(model);
   model.relax = (world,limbs,authored=limbs,frames) => {
     relax(world,11);
-    shapeThumb(world,limbs,authored,frames);
+    shapeHands(world,limbs,authored,frames);
+    relief(world);
   };
   model.detail = prepareMaterials(model,names,true);
   shapeHead(model,names);

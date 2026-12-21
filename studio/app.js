@@ -1,5 +1,5 @@
 import { axisInput } from '../src/axis-input.js';
-import * as initialControls from '../src/exame-fisico/articulation.js';
+import * as initialControls from './poses.js';
 import { renderer, jointOverlay } from './render.js';
 
 const get = id => document.getElementById(id);
@@ -103,6 +103,13 @@ get('reset').onclick=()=>{
 
 let {articulations} = initialControls;
 const panel = get('selection'), joint = get('joint'), axes = get('axes');
+// Formerly one select option described all three hinges of a digit.
+if(saved.selection && /\.(finger\d|thumb)$/.test(saved.selection)) {
+  const [side,key]=saved.selection.split('.');
+  const part=saved.field??0;
+  saved.selection=side+'.'+(key==='thumb'?['base','mcp','ip'][part]:'f'+key.at(-1)+part);
+  saved.field=key==='thumb' && part===0?3:0;
+}
 let selection = articulations[saved.selection] ? saved.selection : 'right.elbow';
 let active = saved.active ?? 0, field = articulations[selection].fields[saved.field] ? saved.field : 0;
 let values = saved.values, rig, pendingEdit, inFlight=false, dirty=!!saved.values;
@@ -252,7 +259,7 @@ function reload(stamp){
       }
       const newRevision=document.body.dataset.revision!==stamp;
       if (newRevision) {
-        nextControls=await import('/rev/'+stamp+'/src/exame-fisico/articulation.js');
+        nextControls=await import('/rev/'+stamp+'/studio/poses.js');
         if (data.serial!==serial || stamp!==revision) return;
       }
       screen.replace(data.layers,fit,data.mapping);
@@ -272,7 +279,7 @@ function reload(stamp){
       get('status').title='Atualizado às '+new Date().toLocaleTimeString('pt-BR');
       document.body.dataset.revision=stamp;
       status('Ao vivo');
-      if (!pendingEdit) {syncPanel(!!data.reason);notice(data.fallback?'Dados da pose inválidos. Pose inicial restaurada.':'');}
+      if (!pendingEdit) {syncPanel(!!data.reason);notice(data.fallback?'Os campos inválidos voltaram aos valores iniciais.':'');}
       schedule();save();
       if (pendingEdit) {
         const next=pendingEdit;pendingEdit=null;

@@ -144,6 +144,29 @@ export function setChannel(current,code,value,overrides={}) {
   return next;
 }
 
+// Manual closure is relative to the accepted pose. The ulnar fingers
+// lead, with the distal joints trailing the PIP. Take a difference of
+// the same curve on every drag so reopening preserves individual edits.
+export function editGrip(next,current,side,value,relaxed,preset) {
+  const start=current[side+'.grip']/100, end=value/100;
+  // A preset can leave room for the thumb even at high grip. Unwind
+  // only the flexion it actually authored when returning to zero.
+  const anchor=preset?.grip ?? 0;
+  const flex=anchor ? handGrip({},preset,{},true) : 0;
+  const amount=g=>g<=0 ? g : g<anchor ? g*flex/anchor : flex+g-anchor;
+  const arc=g=>g<anchor ? g*(anchor-g) : (g-anchor)*(1-g);
+  const lead=arc(clamp(end,0,1))-arc(clamp(start,0,1));
+  const delta=amount(end)-amount(start);
+  for (const [i,rest] of FINGER.restingFlexionDegrees.entries()) {
+    for (const [j,span] of FINGER.flexionDegrees.entries()) {
+      const key=side+'.f'+i+j;
+      const travel=relaxed ? .95*span-rest[j] : span;
+      const timing=(i-1.5)*.1+[0,.18,-.16][j];
+      next[key]=current[key]+travel*(delta+timing*lead);
+    }
+  }
+}
+
 export function limbInput(values,side) {
   const pose = {};
   for (const fields of Object.values(paired)) {

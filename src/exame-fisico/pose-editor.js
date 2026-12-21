@@ -1,4 +1,5 @@
 import { RAD, chain, m4, v3 } from '../manobras-vestibulares/math.js';
+import { fingerTip } from './anatomy.js';
 import { palmOutline, thumbPath, thumbMotion } from './extremities.js';
 import { bodyFrames } from './surface.js';
 import { kinematics, handGrip, thumbFrames } from './rig.js';
@@ -40,6 +41,7 @@ export function articulate(values,posture='standing',planes={}) {
     });
     limb.freeArm = true;
     limb.grip = handGrip(limb,angles,maneuver,true);
+    limb.cup = angles.grip;
     limb.digits = Array.from({length:4},(_,i)=>[0,1,2].map(j=>values[side+'.f'+i+j]));
   }
   validateSkeleton(skeleton);
@@ -89,12 +91,12 @@ export function landmarks(args) {
       const digit = add('finger'+f,pos(joints[0]),joints.map(m=>axis(m,0,-1)),{fine:true,
         pivots:joints.map(pos)});
       detailPaths.push(paths.length);
-      paths.push([digit,pos(joints[1]),pos(joints[2]),point(joints[2],[0,-.015,0])]);
+      paths.push([digit,pos(joints[1]),pos(joints[2]),fingerTip(joints[2],f)]);
     }
     detailPaths.push(paths.length);
     paths.push([thumb,base,knuckle,tip]);
     detailPaths.push(paths.length);
-    paths.push(palmOutline(wrist,s));
+    paths.push(palmOutline(wrist,s,[0,1,2,3].map(i=>byId[name+'.finger'+i])));
     const thigh = add('hip',pos(hip),[axis(pelvisFrame,0,-1),axis(hip,1,s),axis(mul(pelvisFrame,rx(-hF*RAD)),2,s)]);
     const shin = add('knee',pos(knee),[axis(hip,0),axis(knee,1,s)]);
     const foot = add('ankle',pos(ankle),[axis(knee,0)]);

@@ -1,5 +1,8 @@
 // Model-specific mannequin reference; dimensions are metres and control angles degrees.
 // This is a kinematic teaching model, not a patient-specific or diagnostic range of motion.
+import { chain, clamp, m4, RAD, v3 } from '../manobras-vestibulares/math.js';
+import { jointTurn, shaftFrame } from './joint-frame.js';
+
 const limits = (min, max) => Object.freeze([min, max]);
 
 export const ANATOMY = Object.freeze({
@@ -22,12 +25,20 @@ const EXAM_TABLE = Object.freeze({ center: Object.freeze([0, .66, 0]), size: Obj
 const THOMPSON_TABLE = Object.freeze({ center: Object.freeze([0, .66, -.1]), size: Object.freeze([.7, .12, 1.7]) });
 export const examTable = maneuverId => maneuverId === 'thompson' ? THOMPSON_TABLE : EXAM_TABLE;
 
+// Wrist-local MCP centres, phalangeal spans to the pad and inclination of
+// each hinge plane. Keep the middle finger's 172 mm reach for the protocols.
+// Humanoit palmCup progression (src/extremities/angles.js). Use grip
+// as its driver, leaving each MCP angle independent of the CMC arc.
+const ray = (socket, lengths, roll, cup) => Object.freeze({
+  socket: Object.freeze(socket), lengths: Object.freeze(lengths), roll: roll * RAD, cup: cup * RAD,
+});
 export const FINGER = Object.freeze({
-  baseOffset: .103,
-  spacing: .022,
-  proximal: Object.freeze([.027, .032, .029, .023]),
-  middle: .022,
-  distal: .015,
+  rays: Object.freeze([
+    ray([ .031, -.094, .0015], [.035, .023, .015], -2.5, 0),
+    ray([ .011, -.096, 0],     [.037, .024, .015],  0,   1),
+    ray([-.010, -.093, .0008], [.035, .023, .015],  2.8, 6),
+    ray([-.029, -.085, .0035], [.030, .018, .013],  6,  11),
+  ]),
   radii: Object.freeze([.0095, .0085, .0075]),
   flexionDegrees: Object.freeze([90, 95, 65]),
   // Illustrated resting posture, index to little finger (MCP, PIP, DIP).
@@ -37,29 +48,63 @@ export const FINGER = Object.freeze({
   ].map(Object.freeze)),
 });
 
-// The carpus and metacarpals II–V form one rigid palm in wrist space.
-// All rotations in these four rays start at their MCP sockets. The
-// first metacarpal alone articulates on the radial side of the block.
-export const fingerSocket = (side,index) => [
-  side*(1.5-index)*FINGER.spacing, -FINGER.baseOffset, 0,
-];
+// Rest positions in wrist space. The CMC row is narrower than the MCP
+// row. Rotate each ray around its own base, keeping its length constant.
+export function metacarpalBase(side,index) {
+  return [side*FINGER.rays[index].socket[0]*.56,-.026,0];
+}
+export function metacarpalAxes(side,index) {
+  return shaftFrame(v3.sub(metacarpalBase(side,index),fingerSocket(side,index)),[1,0,0]);
+}
+export function metacarpalFrame(wrist,side,grip,index,rotation) {
+  const angle=FINGER.rays[index].cup*clamp(grip??0,0,1);
+  const frame=chain(wrist,m4.translation(...metacarpalBase(side,index)),m4.rx(-angle));
+  return rotation ? m4.mul(frame,jointTurn(metacarpalAxes(side,index),rotation)) : frame;
+}
+export function fingerSocket(side,index) {
+  const [x,y,z] = FINGER.rays[index].socket;
+  return [side*x,y,z];
+}
 export const saddleLocal = side => [side*.014,-.018,-.003];
 // Original HM08 thenar bind. Its skin weights start off the joint axis.
 export const thumbSkinOrigin = side => [side*.019,-.013,.002];
 
+export function fingerFrames(wrist,side,grip,index,articulation,meta=metacarpalFrame(wrist,side,grip,index),anglesYZ) {
+  const {roll,lengths} = FINGER.rays[index];
+  const angles = articulation ?? (grip==null ? FINGER.restingFlexionDegrees[index] : FINGER.flexionDegrees.map(a=>a*grip));
+  const offset = v3.sub(fingerSocket(side,index),metacarpalBase(side,index));
+  const bend=j=>{
+    const flex=m4.rx(-angles[j]*RAD);
+    const [turn,deviation]=anglesYZ?.[j]??[0,0];
+    return turn||deviation ? chain(flex,m4.rz(side*deviation*RAD),m4.ry(side*turn*RAD)) : flex;
+  };
+  const base = chain(meta,m4.translation(...offset),m4.ry(side*roll),bend(0));
+  const middle = chain(base,m4.translation(0,-lengths[0],0),bend(1));
+  return [base,middle,chain(middle,m4.translation(0,-lengths[1],0),bend(2))];
+}
+
+// Use the same chain for the rendered skin, the schematic and contacts.
+// A prescribed grasp can adjust individual MCP angles to clear an object
+// without undoing the cupping of the palm.
+export function fingerChain(limb,side,grip,index) {
+  const curl=limb.curl?.[index]??grip;
+  const meta=metacarpalFrame(limb.palm??limb.wrist,side,limb.cup??curl,index,limb.metacarpals?.[index]);
+  return {meta,joints:fingerFrames(limb.wrist,side,curl,index,limb.digits?.[index],meta,limb.digitTurns?.[index])};
+}
+
+export function fingerTip(frame,index) {
+  return m4.point(frame,[0,-FINGER.rays[index].lengths[2],0]);
+}
+
 export function fingerTipLocal(side, grip, index = 1) {
-  const [first, second, third] = FINGER.flexionDegrees.map(angle => angle * grip * Math.PI / 180);
-  const proximal = FINGER.proximal[index];
-  const [x,y,z] = fingerSocket(side,index);
-  return [
-    x,
-    y - proximal * Math.cos(first) - FINGER.middle * Math.cos(first + second) - FINGER.distal * Math.cos(first + second + third),
-    z + proximal * Math.sin(first) + FINGER.middle * Math.sin(first + second) + FINGER.distal * Math.sin(first + second + third),
-  ];
+  return fingerTip(fingerFrames(m4.identity(),side,grip,index)[2],index);
 }
 
 export const MCMURRAY_FINGER = Object.freeze({
   grip: .3,
+  // The middle pad seats on the joint line. Extend its neighbours
+  // slightly so their converging tips sweep clear of the patella.
+  curl: Object.freeze([.26,.3,.25,.28]),
   reach: Math.hypot(...fingerTipLocal(1, .3)),
 });
 
@@ -87,7 +132,7 @@ export const ANATOMICAL_MODEL = Object.freeze({
   }),
   hand: Object.freeze({
     palmNormalLocal: Object.freeze([0, 0, 1]),
-    maximumContactReachM: FINGER.baseOffset + FINGER.proximal[1] + FINGER.middle + FINGER.distal,
+    maximumContactReachM: -fingerTipLocal(1,0)[1],
     supportSurfaces: Object.freeze(['palm', 'thumb', 'fingertips', 'either']),
   }),
   controls: Object.freeze({

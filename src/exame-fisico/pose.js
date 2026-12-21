@@ -1,6 +1,6 @@
 import { posedPinch, THUMB_BIND } from './extremities.js';
-import { ANATOMY, ANATOMICAL_MODEL, JOINT_CHANNELS, POSE_NEUTRAL, FINGER, MCMURRAY_FINGER, fingerSocket, fingerTipLocal } from './anatomy.js';
-import { chain, m4, v3 } from '../manobras-vestibulares/math.js';
+import { ANATOMY, ANATOMICAL_MODEL, JOINT_CHANNELS, POSE_NEUTRAL, FINGER, MCMURRAY_FINGER, fingerChain, fingerTipLocal } from './anatomy.js';
+import { m4, v3 } from '../manobras-vestibulares/math.js';
 import { limbCollision, armClearance, torsoClearance, examinerLegTableClearance } from './geometry.js';
 import { EXAMINER_CONTACTS } from './contact-protocols.js';
 import { MANEUVERS } from './data.js';
@@ -244,15 +244,14 @@ export function mcmurrayHandCollision(contact, wrist, limb) {
   addSphere(wrist, [0, -.057, 0], [.043, .061, .02], 6, 12, 'palm');
   const grip = limb.grip ?? 0;
   for (let index = 0; index < 4; index++) {
-    let frame = chain(wrist, m4.translation(...fingerSocket(contact.side,index)), m4.rx(-grip * FINGER.flexionDegrees[0] * Math.PI / 180));
-    const lengths = [FINGER.proximal[index], FINGER.middle, FINGER.distal], radii = FINGER.radii;
+    const {joints:frames}=fingerChain({...limb,wrist},contact.side,grip,index);
+    const { lengths } = FINGER.rays[index];
     for (let segment = 0; segment < lengths.length; segment++) {
-      const length = lengths[segment], radius = radii[segment];
+      const frame = frames[segment], length = lengths[segment], radius = FINGER.radii[segment];
       const part = index === 1 && segment === 2 ? 'index-tip' : 'finger';
       for (let sample = 0; sample <= 4; sample++) for (const [x, z] of [[radius, 0], [-radius, 0], [0, radius], [0, -radius]]) {
         samples.push({ point: m4.point(frame, [x, -length * sample / 4, z]), part });
       }
-      if (segment < lengths.length - 1) frame = chain(frame, m4.translation(0, -length, 0), m4.rx(-grip * FINGER.flexionDegrees[segment + 1] * Math.PI / 180));
     }
   }
   for (const [frame, length, radius] of [[limb.thumb.cmc, THUMB_BIND.proximal, .012], [limb.thumb.mcp, THUMB_BIND.distal, .01]]) {

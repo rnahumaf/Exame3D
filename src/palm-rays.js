@@ -1,14 +1,13 @@
-// Replace the closed palm outline in the overlay only. Each ray starts at
-// the actual wrist and ends at the posed distal tip. No extra joint is added.
+// Each line passes through its own carpometacarpal pivot.
 const ns='http://www.w3.org/2000/svg';
-export function drawPalm(layer,project,wrist,rays) {
+export function drawPalm(layer,project,wrist,rays,metacarpals) {
   const base=project(wrist);
   if(!base)return;
   const line=document.createElementNS(ns,'path');
   let path='';
   const dots=[];
-  for(const ray of rays) {
-    const chain=[base,...ray.map(project)];
+  for(const [i,ray] of rays.entries()) {
+    const chain=[base,...(i ? [project(metacarpals[i-1])] : []),...ray.map(project)];
     if(chain.some(p=>!p))continue;
     path+='M'+chain.map(p=>p.join(',')).join('L');
     const [x,y]=chain.at(-1);

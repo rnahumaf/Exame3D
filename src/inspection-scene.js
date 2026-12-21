@@ -1,6 +1,7 @@
 import { sweep, cycle, roomSupports } from './contact-sweep.js';
 import { skinSweep } from './skin-sweep.js';
-import { FINGER } from './exame-fisico/anatomy.js';
+import { editGrip } from './exame-fisico/articulation.js';
+import { handGrip } from './exame-fisico/extremities.js';
 import { inspectPose } from './inspection-pose.js';
 import { frameAt } from './exame-fisico/runtime.js';
 
@@ -45,14 +46,13 @@ export function inspectionScene({manual=false}={}) {
     const previous=changes[role]??{};
     if(start===value) {channels.accepted=previous;return;}
     const grip=code.endsWith('.grip') && code.split('.')[0];
+    const sign=grip==='left'?1:-1;
+    const limb=inputs[role][0].limbs[sign];
+    const relaxed=grip && !limb.digits && !limb.curl &&
+      handGrip(limb,pose,m,side===sign || m.bilateral || m.bothArms)==null;
     function set(n) {
       edits[code]=n;
-      if(!grip)return;
-      // Carry the individual finger offsets from the accepted frame.
-      for(let i=0;i<4;i++)for(const [j,span] of FINGER.flexionDegrees.entries()) {
-        const key=grip+'.f'+i+j;
-        edits[key]=channels[role].values[key]+(n-start)*span/100;
-      }
+      if(grip)editGrip(edits,channels[role].values,grip,n,relaxed);
     }
     function apply(edited,pad) {
       const frame=inspectPose(...inputs[role],edited,true);

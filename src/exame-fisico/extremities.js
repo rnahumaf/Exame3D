@@ -1,5 +1,6 @@
 import { RAD, m4, chain, clamp, lerp, smooth, v3 } from '../manobras-vestibulares/math.js';
 import { ANATOMY, FINGER, fingerSocket, fingerTipLocal, saddleLocal, thumbSkinOrigin } from './anatomy.js';
+export { fingerFrames } from './anatomy.js';
 
 // Model dimensions in metres. Keep the legacy mesh bind separate.
 export const THUMB=Object.freeze({metacarpal:.046,proximal:.034,distal:.021});
@@ -21,10 +22,9 @@ export function thumbAngles(opposition,grip=0){
 const thenarOffset=s=>[s*.021,-.027,.004];
 // Closed outline shared by the two inspectors. The thumb attaches at
 // the lateral corner and the four MCP sockets lie along the distal edge.
-export function palmOutline(wrist,side) {
- const local=[saddleLocal(side),...[0,1,2,3].map(i=>fingerSocket(side,i)),
-   [-side*.019,-.013,.002],[0,0,0],saddleLocal(side)];
- return local.map(p=>m4.point(wrist,p));
+export function palmOutline(wrist,side,sockets) {
+ const base=m4.point(wrist,saddleLocal(side));
+ return [base,...sockets,m4.point(wrist,[-side*.019,-.013,.002]),wrist.slice(12,15),base];
 }
 
 // Free arms travel with the scapula. Use the transformed metacarpal
@@ -180,7 +180,7 @@ export function thumbChain(wrist,side,{spread,lift,fold},yaw,edit={}) {
 }
 
 export function thumbFrames(wrist,side,opposition,grip=0,angles={}){
- return thumbChain(wrist,side,thumbAngles(opposition,grip),24+11*opposition,angles);
+ return {...thumbChain(wrist,side,thumbAngles(opposition,grip),24+11*opposition,angles),opposition};
 }
 // Centre the hold between the two pads, accounting for their different
 // radii. The aperture is the free space in metres, not a bone distance.
@@ -266,11 +266,4 @@ export function handGrip(limb,pose,maneuver,active){
   return pose.grip*(1-(.2+.12*tucked)*smooth(clamp((pose.grip-.35)/.65,0,1)));
  }
  return maneuver.id==='phalen'||maneuver.id==='phalen-invertido'?0:null;
-}
-export function fingerFrames(wrist,side,grip,index,articulation){
- const angles=articulation ?? (grip==null?FINGER.restingFlexionDegrees[index]:FINGER.flexionDegrees.map(angle=>angle*grip));
- const flex=angles.map(angle=>m4.rx(-angle*RAD));
- const base=chain(wrist,m4.translation(...fingerSocket(side,index)),flex[0]);
- const middle=chain(base,m4.translation(0,-FINGER.proximal[index],0),flex[1]);
- return [base,middle,chain(middle,m4.translation(0,-FINGER.middle,0),flex[2])];
 }

@@ -9,9 +9,13 @@ No checkout local, execute `npm start` ou `npm run dev`. O estúdio abre uma jan
 A primeira pose é **Kung fu · Garça**, sem roupa ou cabelo e com os quadriláteros visíveis. As três vistas mostram o mesmo corpo. Arraste para girar, use a roda para aproximar e Shift com arraste para mover. Com o foco em uma vista, as setas giram, Shift e as setas movem, + e − ajustam o zoom e Home restaura a câmera. **Recentrar** enquadra a pose nas três vistas.
 
 1. Ative **Esqueleto**. Clique em um ponto em qualquer vista ou escolha a articulação pelo nome. Aproxime a mão para alcançar o polegar e as falanges.
-2. Arraste um anel para girar em torno do eixo local. O ponto central também permite arrastar. Arraste a letra do eixo ou o valor para os lados. Com Shift, cada pixel ajusta um décimo de grau. Para digitar, clique no valor e confirme com Enter. As setas para cima e para baixo também ajustam o valor. Fechamento da mão e oposição do polegar usam porcentagens do controle. No antebraço, zero indica a posição intermediária entre pronação e supinação.
+2. Cada ponto tem três eixos locais. Arraste um anel para girar a articulação ou arraste a letra do eixo ou o valor para os lados. Com Shift, cada pixel ajusta um décimo de grau. Para digitar, clique no valor e confirme com Enter. As setas para cima e para baixo também ajustam o valor. Fechamento da mão e oposição do polegar usam porcentagens do controle. No antebraço, zero indica a posição intermediária entre pronação e supinação.
 3. Os campos aceitam valores sem limites angulares predefinidos. Quando a pele toca outra parte do corpo ou o chão, o movimento para sem aviso. Arraste no sentido inverso para recuar.
 4. Use **Copiar pose** para copiar o JSON com o lado, a articulação, o eixo, os valores e as câmeras. **Restaurar** recupera a pose de partida. Trocar de pose também limpa os ajustes.
+
+Para inspecionar a mão, selecione **Mão esquerda** ou **Mão direita** e ajuste **Fechamento**. Em **Repouso**, observe a palma de perfil a 50% e a 100%. A borda do mínimo se curva mais que a do indicador. O polegar acompanha o fechamento e os ajustes individuais dos dedos são preservados. Volte a 0% para recuperar a posição inicial. Desative **Malha** e **Esqueleto** para ver a pele.
+
+Para ajustar um único dedo, aproxime a mão e selecione a base do metacarpo (CMC), a junção com a primeira falange (MCF) ou uma articulação interfalângica. Nos dedos, **X** controla a flexão, **Y** gira em torno do próprio osso e **Z** permite o desvio lateral. O polegar tem apenas uma interfalângica (IF). Os eixos acompanham os segmentos vizinhos ao mover o braço ou o punho.
 
 Salve os módulos do motor, as poses ou os arquivos GLB do projeto para atualizar a janela. O estúdio preserva as câmeras e as edições da sessão. Uma falha ao carregar a malha mantém o último quadro válido até a próxima gravação. Salvar apenas uma cena externa do Blender não altera os arquivos usados pelo estúdio.
 
@@ -23,11 +27,13 @@ Escolha **Examinador** ou **Paciente** na barra superior e ative **Esqueleto**. 
 
 Ao selecionar um punho, uma mão ou um dedo, use **Focar mão** para ampliar a mão e ver apenas as articulações dela. **Voltar à vista** recupera a câmera anterior.
 
-Arraste um anel na cena ou ajuste os campos **X**, **Y** e **Z** no topo como em **Pose livre**. Cada articulação mostra os eixos disponíveis. Os ajustes do polegar indicam a diferença em graus em relação à pose do quadro. O movimento manual para ao encontrar o próprio corpo, o outro personagem, o chão, a maca ou o apoio da cabeça. Um apoio que já existe no quadro pode impedir o giro. Para soltar a região, afaste primeiro o personagem que a segura. **Restaurar pose** descarta os ajustes do personagem selecionado. Reproduzir ou mudar de quadro descarta os ajustes temporários dos dois personagens.
+Arraste um anel na cena ou ajuste os campos **X**, **Y** e **Z** no topo como em **Pose livre**. Os novos eixos começam em zero na pose do quadro. O movimento manual para ao encontrar o próprio corpo, o outro personagem, o chão, a maca ou o apoio da cabeça. Um apoio que já existe no quadro pode impedir o giro. Para soltar a região, afaste primeiro o personagem que a segura. **Restaurar pose** descarta os ajustes do personagem selecionado. Reproduzir ou mudar de quadro descarta os ajustes temporários dos dois personagens.
 
 ### Superfície e contatos do estúdio
 
-A base [hm08.glb](src/exame-fisico/hm08.glb) conserva os 13.378 quadriláteros da superfície corporal do MakeHuman. [bind-hm08.js](src/exame-fisico/bind-hm08.js) ajusta a malha ao esqueleto depois de uma subdivisão Catmull–Clark. A superfície resultante tem 53.514 vértices e 53.512 quadriláteros. O estúdio usa o esqueleto, os olhos e os tênis do GLB das demonstrações. As alterações do estúdio são locais e não modificam as cenas publicadas.
+A base [hm08.glb](src/exame-fisico/hm08.glb) conserva os 13.378 quadriláteros da superfície corporal do MakeHuman. [bind-hm08.js](src/exame-fisico/bind-hm08.js) ajusta a malha ao esqueleto depois de uma subdivisão Catmull–Clark. Em **Pose livre** e no visualizador web, [hand-surface.js](src/exame-fisico/hand-surface.js) une as mãos aos antebraços. A superfície final tem 58.936 vértices e 58.934 quadriláteros. As edições de pose no estúdio são locais.
+
+As mãos de **Pose livre** usam o [Momentum Human Rig v1.2.2](https://github.com/facebookresearch/MHR/releases/tag/v1.2.2), a base pública usada pelo [Humanoit](https://github.com/azakhary/humanoit/blob/main/public/body/NOTICE.txt). [mhr-hand.glb](src/exame-fisico/mhr-hand.glb) contém a mão esquerda em alta resolução, com esqueleto, pesos e correções de forma. O estúdio espelha essa mão para a direita. [mhr-hand.js](src/exame-fisico/mhr-hand.js) adapta as [curvas de movimento do Humanoit](https://github.com/azakhary/humanoit/blob/main/src/extremities/angles.js) e acrescenta pivôs para controlar separadamente os metacarpos do indicador, do médio e do anular.
 
 **Roupa** veste a superfície inteira. A camiseta e a calça têm malhas próprias. **Cabelo** ativa fios de comprimentos diferentes com raízes presas aos triângulos da cabeça. Mova o ombro ou incline o pescoço e solte o controle para observar como o tecido e os fios se acomodam. **Pele** aplica textura e luz direcional e permite voltar à superfície cinza. Cada opção funciona de forma independente.
 
@@ -63,7 +69,7 @@ node cli.js describe
 
 Sirva o diretório `src` por HTTP ou use um empacotador compatível com módulos ES e arquivos GLB. No exemplo, a página contém um elemento `canvas`. Reaproveite as superfícies durante a sequência. O motor atualiza seus buffers a cada chamada.
 
-`loadExamSurfaces()` usa a superfície do estúdio, com roupas separadas e uma amostra dos fios de cabelo. O site pode calcular as poses em segundo plano com `poseStream()` e interpolar as posições entre amostras. `loadBodySurfaces()` continua disponível para a malha compacta usada na exportação pela linha de comando.
+`loadExamSurfaces()` carrega o corpo, as mãos MHR do paciente e do examinador, as roupas e uma amostra dos fios de cabelo. Para uso sem rede, forneça os arquivos como `ArrayBuffer` em `{base, rig, hand}`, respectivamente `hm08.glb`, `manequim.glb` e `mhr-hand.glb`. O site pode calcular as poses em segundo plano com `poseStream()` e interpolar as posições entre amostras. `loadBodySurfaces()` continua disponível para a malha compacta usada na exportação pela linha de comando.
 
 ```js
 import { frameAt, loadExamSurfaces } from './src/index.js';

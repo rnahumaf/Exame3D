@@ -7,6 +7,7 @@ import { accessories } from './hm08-accessories.js';
 import { sewnClothing } from './sewn-clothing.js';
 import { shortHair } from './hair-groom.js';
 import { strandHair } from './strand-hair.js';
+import { examHands } from './exam-hands.js';
 
 // A web view spans a few dozen pixels across the head. Keep a deterministic
 // subset of the studio strands, with their complete chains and scalp shadow.
@@ -109,9 +110,9 @@ function outfit(body,role,palette,shorts,emphasis) {
   };
 }
 
-function actor(body,source,groom,role,options) {
+function actor(body,source,groom,role,options,hands) {
   const emphasis=role==='patient'?new Float32Array(body.positions.length/3):null;
-  const skin=bodySurface(body,role,{...options,emphasis});
+  const skin=bodySurface(body,role,{...options,emphasis,handPose:hands?.handPose});
   const palette=wardrobe(role,options.colors?.[role]);
   const items=accessories(source),hair=hairMesh(body,groom,role);
   let eyes,shoes,previous,clothes,shorts;
@@ -145,6 +146,7 @@ function actor(body,source,groom,role,options) {
     const other=scene.meshes.find(m=>m!==mesh && m.material===1)?.geometry.positions;
     scene.meshes.push(...wear(mesh.geometry,skeleton,dt,other,role==='patient'?args[5]:null),eyes,hair(mesh.geometry,cranial.head,dt));
     if (!bare) scene.meshes.push(shoes);
+    if(hands)return ()=>{scene.meshes[scene.meshes.indexOf(mesh)]=hands.present(mesh,args);};
   }
   return {pose,dress};
 }
@@ -176,19 +178,26 @@ export async function loadExamContacts(options={}) {
 // Use the complete studio bind in the player. Finish contacts on exposed
 // skin before the two independently simulated outfits follow the pose.
 export async function loadExamSurfaces(options={}) {
-  const {body,source,groom}=await loadModel(options);
-  const patient=actor(body,source,groom,'patient',options);
+  // Manual maneuver inspection addresses the original contact vertices.
+  const [{body,source,groom},hand]=await Promise.all([
+    loadModel(options),
+    options.hand??(options.poseTransform?null:read(new URL('./mhr-hand.glb',import.meta.url))),
+  ]);
+  const hands=hand?examHands(body,hand):null;
+  const patient=actor(body,source,groom,'patient',options,hands?.('patient'));
   let examiner,elapsed=0;
   return {
     advance(dt) { elapsed=dt; },
     patient:patient.pose,
     examiner(...args) {
-      examiner??=actor(body,source,groom,'examiner',options);
+      examiner??=actor(body,source,groom,'examiner',options,hands?.('examiner'));
       return examiner.pose(...args);
     },
     dress(scene) {
-      patient.dress(scene,elapsed);
-      examiner?.dress(scene,elapsed);
+      const showPatient=patient.dress(scene,elapsed);
+      const showExaminer=examiner?.dress(scene,elapsed);
+      showPatient?.();
+      showExaminer?.();
     },
   };
 }

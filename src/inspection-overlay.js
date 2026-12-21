@@ -113,7 +113,8 @@ export function skeletonOverlay(layer,renderer,rig,selected,controls,focusSide) 
   };
   for(const [side,{first,end}] of palms) {
     if(focusSide && focusSide!==side)continue;
-    drawPalm(content,screen,rig.nodes[side+'.wrist'].p,rig.paths.slice(first,end));
+    drawPalm(content,screen,rig.nodes[side+'.wrist'].p,rig.paths.slice(first,end),
+      [0,1,2,3].map(i=>rig.nodes[side+'.c'+i].p));
   }
   const {p,axes}=rig.nodes[selected.id], center=project(p);
   if(center?.visible)axes.forEach((axis,i)=>{

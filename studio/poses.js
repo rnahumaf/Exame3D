@@ -1,6 +1,4 @@
-import { inspectionMotion } from '../src/inspection-motion.js';
-import { rotateThumb, thumbMotion } from '../src/exame-fisico/extremities.js';
-import { FINGER } from '../src/exame-fisico/anatomy.js';
+import { controls, inputsFor, inspectPose } from '../src/inspection-pose.js';
 import { presetAngles } from '../src/exame-fisico/articulation.js';
 import { articulate } from '../src/exame-fisico/pose-editor.js';
 
@@ -32,23 +30,33 @@ export function stance(id, angles = presetAngles(poses[id]), posture = poses[id]
   return articulate(angles,posture);
 }
 
+// Keep the original free-pose units and stored channel names for the
+// thumb. Joint ids and the three angular fields match maneuver inspection.
+const thumbKeys={opp:'thumb',mcp:'thumbLift',ip:'thumbFold'};
+export const articulations=Object.fromEntries(Object.values(controls).map(j=>{
+  const fields=inputsFor(j).map(f=>{
+    const [side,key]=f.code.split('.');
+    if(!Object.hasOwn(thumbKeys,key))return f;
+    return {...f,code:side+'.'+thumbKeys[key],unit:key==='opp'?'%':'°'};
+  });
+  return [j.id,{...j,fields}];
+}));
+export function manualAngles(id) {
+  const values=presetAngles(poses[id]);
+  for(const joint of Object.values(articulations))for(const f of joint.fields)values[f.code]??=0;
+  return values;
+}
+
 // Start from the validated preset and apply local rotations to its skeleton.
 export function manualStance(id) {
   const initial=presetAngles(poses[id]);
   const [base,pose,m,side,head]=stance(id,initial);
-  return values=>{
-    const frame=inspectionMotion(base,pose,m,side,head,values,null,initial);
-    const limbs={};
-    for(const s of [-1,1]) {
-      const prefix=s<0?'right.':'left.';
-      const limb=frame.skeleton.limbs[s],delta=k=>values[prefix+k]-initial[prefix+k];
-      const motion=thumbMotion(limb.thumb,limb.wrist,s);
-      const {thumb,axes}=rotateThumb(limb.thumb,motion,{
-        opp:delta('thumb'),open:0,mcp:delta('thumbLift'),ip:delta('thumbFold'),
-      });
-      const digits=Array.from({length:4},(_,i)=>FINGER.flexionDegrees.map((_,j)=>values[prefix+'f'+i+j]));
-      limbs[s]={...limb,digits,thumb:{...thumb,axes}};
-    }
-    return [{...frame.skeleton,limbs},pose,m,side,frame.cranial];
+  return (values,includeRig=false)=>{
+    const frame=inspectPose(base,pose,m,side,head,values,true,initial);
+    const args=[frame.skeleton,pose,m,side,frame.cranial];
+    if(!includeRig)return args;
+    const {paths,palms,nodes}=frame.rig;
+    const points=Object.entries(nodes).map(([id,node])=>({id,...node,fine:articulations[id].fine}));
+    return {args,rig:{paths,palms,nodes:points}};
   };
 }

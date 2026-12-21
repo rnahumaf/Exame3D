@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { scene, skinMapping } from '../studio/scene.js';
 import { loadStudio } from '../studio/body.js';
-import { poses, stance } from '../studio/poses.js';
+import { manualAngles, manualStance, poses, stance } from '../studio/poses.js';
 import { articulations, presetAngles, setChannel, motionRange, verifyAngles } from '../src/exame-fisico/articulation.js';
 import { articulate, landmarks, editMotion } from '../src/exame-fisico/pose-editor.js';
 import { inspectActor } from '../src/inspection-rig.js';
 import { loadExamSurfaces } from '../src/exame-fisico/exam-surfaces.js';
 import { frameAt } from '../src/exame-fisico/runtime.js';
 import { v3 } from '../src/manobras-vestibulares/math.js';
+import { bodyFrames } from '../src/exame-fisico/surface.js';
 import { penetrationCheck } from '../src/exame-fisico/skin-contact.js';
 import { subdivideCage } from '../src/exame-fisico/subdivision.js';
 import { sewnClothing } from '../src/exame-fisico/sewn-clothing.js';
@@ -23,6 +24,21 @@ const bytes = async name => {
 const model=loadStudio(await bytes('manequim'),await bytes('hm08'));
 const {full}=model;
 const rest=presetAngles(poses.rest);
+
+test('a mão MHR acompanha a edição do polegar na pose Garça sem alterar a mão oposta',async()=>{
+  const studio=loadStudio(await bytes('manequim'),await bytes('hm08'),await bytes('mhr-hand'));
+  const values={...manualAngles('crane'),'left.baseX':-18.7,'left.baseY':.7,'left.open':20.1};
+  const initial=scene(studio,'crane',values,null,false);
+  const edit=scene(studio,'crane',values,{code:'left.thumbFold',value:12},false);
+  assert.equal(edit.count,58936);
+  assert.equal(edit.values['left.thumbFold'],12);
+  assert.equal(skinMapping(studio).body.length*3,edit.layers.body.data.length);
+  const thumb=(frame,side)=>frame.rig.paths[frame.rig.palms[side].first];
+  assert.deepEqual(thumb(initial,'right'),thumb(edit,'right'));
+  assert.deepEqual(thumb(initial,'left').slice(0,3),thumb(edit,'left').slice(0,3));
+  assert.notDeepEqual(thumb(initial,'left')[3],thumb(edit,'left')[3]);
+  assert.ok(edit.layers.body.data.some((x,i)=>i%9<3 && Math.abs(x-initial.layers.body.data[i])>.001));
+});
 
 test('a base do polegar move o primeiro metacarpo e a ponta gira só na interfalângica',()=>{
   const args=articulate(rest);
@@ -53,10 +69,10 @@ test('a base do polegar move o primeiro metacarpo e a ponta gira só na interfal
   }
 });
 
-test('o carpo e os metacarpos II a V formam o mesmo bloco rígido nas duas vistas',()=>{
+test('o arco da palma cresce até o mínimo e conserva cada metacarpo nas duas vistas',()=>{
   for(const s of [-1,1]){
     const side=s<0?'right.':'left.';
-    let spans;
+    let spans,previous;
     for(const [wFlex,wDev,pron,grip,thumb] of [[0,0,0,0,0],[-36,-8,42,60,35],[80,-12,-80,100,70]]){
       let angles=rest;
       for(const [key,value] of Object.entries({wFlex,wDev,pron,grip,thumb})){
@@ -69,7 +85,22 @@ test('o carpo e os metacarpos II a V formam o mesmo bloco rígido nas duas vista
         line.every((p,i)=>v3.length(v3.sub(p,border[i]))<1e-7)));
       const sockets=[nodes.base.p,...[0,1,2,3].map(f=>nodes['f'+f+'0'].p)];
       sockets.forEach((p,i)=>assert.ok(v3.length(v3.sub(p,border[i]))<1e-7));
-      const lengths=border.flatMap((p,i)=>border.slice(i+1).map(q=>v3.length(v3.sub(p,q))));
+      const frames=bodyFrames(...args), suffix=s<0?'.R':'.L', wrist=frames['wrist'+suffix];
+      const lengths=[],heights=[];
+      for(let f=0;f<4;f++) {
+        const base=nodes['c'+f].p, mcp=sockets[f+1];
+        const id=full.bones.findIndex(b=>b.name==='metacarpal'+f+suffix);
+        assert.ok(id>=0 && full.joints.some((joint,i)=>joint===id && full.weights[i]>0));
+        lengths.push(v3.length(v3.sub(mcp,base)),v3.length(v3.sub(base,border.at(-2))));
+        heights.push(v3.dot(v3.sub(mcp,base),wrist.slice(8,11)));
+      }
+      if(previous) {
+        const delta=heights.map((h,i)=>h-previous[i]);
+        assert.ok(Math.abs(delta[0])<1e-7);
+        assert.ok(delta[1]>0 && delta[2]>delta[1] && delta[3]>delta[2]);
+        assert.ok(delta[3]>.003);
+      }
+      previous=heights;
       spans??=lengths;
       lengths.forEach((length,i)=>assert.ok(Math.abs(length-spans[i])<1e-7));
       const edited=inspectActor(...args,{[s]:{opp:15,open:8,f00:76,f30:67}}).rig.hands[s];
@@ -78,6 +109,43 @@ test('o carpo e os metacarpos II a V formam o mesmo bloco rígido nas duas vista
       assert.notDeepEqual(edited.nodes.f01.p,nodes.f01.p);
     }
   }
+});
+
+test('as bases dos dedos formam um arco e cada articulação dobra sem atravessar a pele vizinha',()=>{
+  const pose=manualStance('rest'), check=penetrationCheck(full);
+  const open=setChannel(setChannel(rest,'left.grip',0),'right.grip',0);
+  const {hands}=inspectActor(...pose(open)).rig;
+  for(const s of [-1,1]) {
+    const {paths}=hands[s], wrist=paths.at(-1).at(-2);
+    const reach=line=>v3.length(v3.sub(line.at(-1),wrist));
+    const [index,middle,ring,little]=paths.slice(1,5);
+    assert.ok(reach(middle)>reach(index) && reach(middle)>reach(ring));
+    assert.ok(reach(ring)-reach(little)>.012);
+    assert.ok(v3.length(v3.sub(middle[0],wrist))-v3.length(v3.sub(little[0],wrist))>.006);
+  }
+  for(let f=0;f<4;f++) {
+    for(const [j,angle] of [[0,45],[0,90],[1,95],[2,65]]) {
+      const key='f'+f+j;
+      const args=pose({...open,['right.'+key]:angle,['left.'+key]:angle});
+      const {positions}=model.body(...args).geometry;
+      assert.equal(check(positions),false,key+' / '+angle);
+    }
+  }
+});
+
+test('o fechamento manual parte do repouso, aproxima os dedos e conserva os ajustes ao reabrir',()=>{
+  const start={...rest,'left.f02':rest['left.f02']-3};
+  const change=(values,value)=>scene(model,'rest',values,{code:'left.grip',value},false);
+  const half=change(start,50);
+  assert.equal(half.values['left.grip'],50);
+  assert.ok(half.values['left.f30']>half.values['left.f00']);
+  const closed=change(half.values,100);
+  assert.equal(closed.values['left.grip'],100);
+  const tips=values=>inspectActor(...manualStance('rest')(values)).rig.hands[1].paths.slice(1,5).map(line=>line.at(-1));
+  const spread=([index,,,little])=>v3.length(v3.sub(index,little));
+  assert.ok(spread(tips(closed.values))<spread(tips(start)));
+  const opened=change(closed.values,0);
+  for(const key in start)assert.ok(Math.abs(opened.values[key]-start[key])<1e-8,key);
 });
 
 // Cast a ray along +X through the closed, posed surface. This check uses
@@ -96,7 +164,40 @@ function insideSkin({positions:p,indices},[x,y,z]){
   return inside;
 }
 
-test('os 15 centros e os segmentos do polegar ficam dentro da pele durante a preensão',async()=>{
+test('os eixos locais acompanham cada osso da mão e o giro axial move a pele da ponta',()=>{
+  const pose=manualStance('crane');
+  const values={...manualAngles('crane'),'left.c2':4,'left.f20Z':-6,'left.f21Y':12,'left.elbowZ':5};
+  const {args,rig}=pose(values,true);
+  const node=id=>rig.nodes.find(n=>n.id===id);
+  assert.equal(rig.nodes.length,58);
+  for(const {axes} of rig.nodes) {
+    assert.equal(axes.length,3);
+    for(const [i,axis] of axes.entries()) {
+      assert.ok(Math.abs(v3.length(axis)-1)<1e-7);
+      assert.ok(Math.abs(v3.dot(axis,axes[(i+1)%3]))<1e-7);
+    }
+  }
+  for(const side of ['right','left']) {
+    const prefix=side+'.', first=rig.palms[side].first;
+    for(let f=0;f<5;f++) {
+      const ids=f===0?['base','mcp','ip']:['c'+(f-1),...[0,1,2].map(j=>'f'+(f-1)+j)];
+      const chain=ids.map(id=>node(prefix+id));
+      const tip=rig.paths[first+f].at(-1);
+      for(const [i,{p,axes}] of chain.entries()) {
+        const shaft=v3.normalize(v3.sub(chain[i+1]?.p??tip,p));
+        assert.ok(Math.abs(v3.dot(shaft,axes[1]))>1-1e-7,side+' '+ids[i]);
+      }
+    }
+  }
+  const initial=model.body(...args).geometry.positions.slice();
+  const rolled=pose({...values,'left.f22Y':19},true);
+  const tip=r=>r.paths[r.palms.left.first+3].at(-1);
+  assert.ok(v3.length(v3.sub(tip(rig),tip(rolled.rig)))<1e-7);
+  const after=model.body(...rolled.args).geometry.positions;
+  assert.ok(after.some((v,i)=>Math.abs(v-initial[i])>.001));
+});
+
+test('os 19 centros e os segmentos do polegar ficam dentro da pele durante a preensão',async()=>{
   const rigs=new Map();
   const skins=await loadExamSurfaces({base:await bytes('hm08'),rig:await bytes('manequim'),
     poseTransform(role,...args){
@@ -105,7 +206,8 @@ test('os 15 centros e os segmentos do polegar ficam dentro da pele durante a pre
       return actor.skeleton;
     }});
   for(const [id,progress] of [['gaveta-anterior',1],['gaveta-posterior',1.5],['noble',.5],
-      ['apley',1],['lachman',2],['mcmurray',1.5],['finkelstein',1],['cozen',2],['estresse-valgo',2]]){
+      ['apley',1],['lachman',2],['mcmurray',.5],['mcmurray',1.5],['finkelstein',1],['cozen',2],
+      ['estresse-varo',1.5],['estresse-valgo',2]]){
     for(const side of [-1,1]){
       rigs.clear();
       const frame=frameAt({id,progress,side,guides:false},skins);
@@ -115,7 +217,7 @@ test('os 15 centros e os segmentos do polegar ficam dentro da pele durante a pre
         const skin=frame.meshes.find(m=>m.tag===tag && m.material===1).geometry;
         for(const s of [-1,1]){
           const nodes=Object.entries(hands[s].nodes);
-          assert.equal(nodes.length,15);
+          assert.equal(nodes.length,19);
           for(const [name,{p}] of nodes){
             assert.ok(insideSkin(skin,p),[id,side,role,s,name].join(' '));
           }

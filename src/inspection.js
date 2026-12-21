@@ -1,6 +1,6 @@
 import { axisInput } from './axis-input.js';
 import { clamp, m4 } from './manobras-vestibulares/math.js';
-import { controls } from './inspection-pose.js';
+import { controls, inputsFor } from './inspection-pose.js';
 import { onHand } from './palm-rays.js';
 import { dressView, meshOverlay, interpolateRig, skeletonOverlay } from './inspection-overlay.js';
 
@@ -186,14 +186,14 @@ export function inspector(renderer,state,seek,schedule,camera) {
     if(last!==key) {
       last=key;
       widgets.clear();
-      sliders.replaceChildren(...(key===j.id?j.fields.map(f=>axisField(j,f)):[]));
+      sliders.replaceChildren(...(key===j.id?inputsFor(j).map(f=>axisField(j,f)):[]));
       get('exam-joint').textContent=!rig?'Fora da cena':state.skeleton?j.label:'Esqueleto oculto';
     }
     const info=key!==j.id?(!rig?'Escolha outro quadro':'Ative para editar'):
       j.relative?'Variação neste quadro':'Ajuste neste quadro';
     if(note.textContent!==info)note.textContent=info;
     if(key!==j.id)return;
-    for(const {code} of j.fields)widgets.get(code).sync(rig.values[code],state.contact===code);
+    for(const {code} of inputsFor(j))widgets.get(code).sync(rig.values[code],state.contact===code);
   }
   settings();
   return {

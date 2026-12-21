@@ -1,5 +1,7 @@
 import { RAD, chain, clamp, m4, smooth, v3 } from '../manobras-vestibulares/math.js';
-import { compressForefoot, fingerFrames, handGrip } from './extremities.js';
+import { compressForefoot, handGrip } from './extremities.js';
+import { fingerChain } from './anatomy.js';
+import { fitFingers } from './finger-fit.js';
 import { HEAD_BIND, headFrames } from './head.js';
 import { BODY_COLORS, prepareMaterials } from './materials.js';
 import { alignSleeves, armWeights, correctPose, tissueFrames, supportSurface } from './body-surface.js';
@@ -19,7 +21,7 @@ async function readAsset() {
   return response.arrayBuffer();
 }
 
-export function loadSkin(buffer) {
+export function loadSkin(buffer,{compact=false}={}) {
   const header = new DataView(buffer);
   if (header.getUint32(0, true) !== 0x46546c67) throw new Error('Malha glTF inválida.');
   const jsonLength = header.getUint32(12, true);
@@ -74,6 +76,7 @@ export function loadSkin(buffer) {
       for (const local of read(indices)) model.indices[index++] = vertex + local;
       vertex += size;
     }
+    if (compact) fitFingers(model);
     model.detail = prepareMaterials(model, names, true);
     shapeHead(model, names);
     model.armWeights = armWeights(model);
@@ -139,7 +142,9 @@ export function bodyFrames(skeleton, pose, maneuver, activeSide, cranial, poses 
     frames['thumb1' + suffix] = limb.thumb.mcp;
     const grip = handGrip(limb, pose, maneuver, active);
     for (let finger = 0; finger < 4; finger++) {
-      fingerFrames(limb.wrist, side, limb.curl?.[finger] ?? grip, finger, limb.digits?.[finger]).forEach((frame, part) => {
+      const {meta,joints}=fingerChain(limb,side,grip,finger);
+      frames['metacarpal'+finger+suffix]=meta;
+      joints.forEach((frame, part) => {
         frames[`finger${finger}_${part}${suffix}`] = frame;
       });
     }
@@ -149,13 +154,14 @@ export function bodyFrames(skeleton, pose, maneuver, activeSide, cranial, poses 
       const spread = Math.atan2(ray.head[0] - ray.base[0], ray.head[2] - ray.base[2]);
       const extension = Math.atan2(ray.toe[1] - ray.head[1], ray.toe[2] - ray.head[2]);
       frames['ray' + i + suffix] = chain(limb.ankle, m4.translation(...ray.base), m4.ry(spread));
-      frames['toe' + i + suffix] = chain(limb.ankle, m4.translation(...ray.head), m4.rx(-extension));
+      frames['toe' + i + suffix] = ray.toeFrame ? m4.mul(limb.ankle,ray.toeFrame)
+        : chain(limb.ankle, m4.translation(...ray.head), m4.rx(-extension));
     }
   }
   return frames;
 }
 
-function colorSurface(model, colors, examiner, maneuver, side, mask) {
+export function colorSurface(model, colors, examiner, maneuver, side, mask) {
   const joint = { Ombro: 'shoulder', Cotovelo: 'elbow', Punho: 'wrist', Joelho: 'knee', Tornozelo: 'ankle' }[maneuver.joint];
   const bilateral = maneuver.bilateral || maneuver.bothLegs || maneuver.bothArms;
   const sites = examiner || !joint ? [] : model.bones.filter(bone =>
@@ -255,7 +261,14 @@ export function bodySurface(source, role, options, withInset = false) {
     fitFlexures(model.hinges, poses, frames, geometry.positions);
     model.relax?.(geometry.positions, skeleton.limbs, authored, frames);
     foldCloth(geometry, skeleton.limbs);
-    contact?.resolve(geometry.positions, skeleton.onHandSeat);
+    contact?.resolve(geometry.positions, (s,delta)=>{
+      skeleton.onHandSeat?.(s,delta);
+      if(options.handPose) {
+        const key=s===1?'wrist.L':'wrist.R';
+        frames[key]=m4.mul(m4.translation(...delta),frames[key]);
+      }
+    });
+    options.handPose?.(skeleton,frames,poses);
     if (table && !examiner) supportSurface(geometry, table, maneuver.posture === 'lateral');
     if (!examiner) patientContact(geometry, skeleton, maneuver.id, side);
     if (table || contact) holdElbowContact(geometry);
@@ -277,7 +290,7 @@ export async function loadBodySurfaces(options = {}) {
     ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes;
   // The long garment contains the same body bind data in the authoring GLB.
   // Reveal the lower leg only when the leg is being examined.
-  const { patient: exposed, examiner: clothed } = loadSkin(buffer);
+  const { patient: exposed, examiner: clothed } = loadSkin(buffer,{compact:true});
   const patient = bodySurface(clothed, 'patient', options, options.inset);
   const examiner = bodySurface(clothed, 'examiner', options);
   let barefoot, dt = 0;

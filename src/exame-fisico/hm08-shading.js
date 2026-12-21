@@ -1,3 +1,12 @@
+import { ANATOMY, FINGER } from './anatomy.js';
+
+// Use the same rest-space landmarks as the fitted mesh. Interpolation of
+// these coordinates carries the nail beds and creases through flexion.
+const mm = v => (1000*v).toFixed(2);
+const wristY = ANATOMY.shoulderHeight-ANATOMY.upperArm-ANATOMY.forearm;
+const fingers = FINGER.rays.map(({socket:[x,y,z],lengths:[a,b,c]}) =>
+  `vec4(${[x,-y,a,b].map(mm)}),vec2(${mm(z)},${mm(c)})`);
+
 // hm08 coordinates in metres, sampled in the bind pose so texture and eyes
 // follow the skin. Normals passed to the lighting function are in view space.
 export const skinShading = `
@@ -28,8 +37,46 @@ vec3 eyeLight(vec3 p) {
   float shine=softBand(length(q-vec2(-.0018,.0015)),.00023,.00092);
   return col+vec3(.73*shine);
 }
-vec3 complexion(vec3 base,vec3 p,float grain) {
+vec3 nailBed(vec3 color,vec2 uv,float dorsal) {
+  // A short rounded plate, slightly narrower towards the free edge.
+  uv.x*=1.+.08*uv.y;
+  float r=length(uv*uv);
+  float plate=dorsal*(1.-smoothstep(.88,1.08,r));
+  float rim=smoothstep(.65,.86,uv.y+.12*uv.x*uv.x);
+  vec3 bed=mix(color*vec3(1.01,.96,1.025),vec3(.99,.818,.76),.48);
+  return mix(color,mix(bed,vec3(.972,.902,.838),.78*rim),plate);
+}
+vec3 digitTone(vec3 base,vec3 p,vec4 joint,vec2 tip,float detail) {
+  float x=p.x-joint.x, y=p.y-joint.y, z=p.z-tip.x;
+  float pip=y-joint.z, dip=pip-joint.w;
+  float side=softBand(x,5.,10.);
+  float warmth=side*(.74*softBand(y,2.,12.)+softBand(pip,1.,7.)+.72*softBand(dip,2.,7.));
+  float dorsal=1.-smoothstep(-2.,1.,z);
+  float crease=min(abs(pip+.024*x*x),abs(dip+.016*x*x));
+  float folds=softBand(crease,.14,.68)+.55*softBand(crease-1.5,.08,.5);
+  base*=1.-vec3(.008,.064,.049)*warmth-.079*detail*side*folds*(1.-.5*dorsal);
+  vec2 uv=vec2((x-.36)/(.32*tip.y),(dip-.73*tip.y)/(.37*tip.y));
+  return nailBed(base,uv,dorsal);
+}
+vec3 handTone(vec3 base,vec3 p,float detail) {
+  // The unrolled thumb has a separate oblique nail axis on HM08.
+  if(p.x>45.) {
+    vec2 q=p.xy-vec2(65.8,91.);
+    vec2 uv=vec2(dot(q,vec2(.966,-.259))/5.7,dot(q,vec2(.259,.966))/7.);
+    return nailBed(base,uv,1.-smoothstep(-1.,3.,p.z));
+  }
+  if(p.y<64.)return base;
+  ${fingers.map((data,i)=>{
+    const next=FINGER.rays[i+1];
+    const test=next ? `if(p.x>${mm((FINGER.rays[i].socket[0]+next.socket[0])/2)})` : '';
+    return `${test}return digitTone(base,p,${data},detail);`;
+  }).join('\n  ')}
+}
+vec3 complexion(vec3 base,vec3 p,float grain,float detail) {
   float x=abs(p.x),y=p.y,z=p.z;
+  if(x>.175 && x<.302 && y<-.097 && y>-.224 && abs(z)<.036) {
+    base=handTone(base,vec3(x*1000.-${mm(ANATOMY.shoulderWidth/2)},(${mm(wristY)}-y*1000.),z*1000.),detail);
+  }
   float ear=smoothstep(.071,.083,x)*softBand(y-.704,.026,.044)*softBand(z,.009,.024);
   base*=1.-vec3(.022,.111,.097)*ear;
   if(y>.61 && z>.055) {
@@ -61,7 +108,7 @@ vec3 skinLight(vec3 p,vec3 n,vec3 color) {
   recess=clamp((dFdx(n.x)+dFdy(n.y))/max(.0001,length(fwidth(p)))*.00067,-.094,.042);
 #endif
   float grain=detail*tissue(p*1490.);
-  vec3 base=complexion(color,p,grain);
+  vec3 base=complexion(color,p,grain,detail);
   vec3 L=normalize(vec3(-.52,.75,.77));
   float wrap=clamp((dot(n,L)+.33)/1.33,0.,1.);
   float diffuse=.50275+.115*n.y+.525*wrap+.061*max(0.,n.z);

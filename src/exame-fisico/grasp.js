@@ -1,13 +1,13 @@
 import { RAD, chain, clamp, lerp, m4, v3, smooth } from '../manobras-vestibulares/math.js';
-import { ANATOMY, ANATOMICAL_MODEL } from './anatomy.js';
-import { fingerFrames, thumbFrames } from './extremities.js';
+import { ANATOMY, ANATOMICAL_MODEL, fingerChain } from './anatomy.js';
+import { thumbFrames } from './extremities.js';
 import { preserveVolume, updateNormals } from './skinning.js';
 import { holdElbowContact } from './flexures.js';
 import { supportContact } from './limb-contact.js';
 import { limbCollision, torsoClearance } from './geometry.js';
 import { limitWrist, shoulderFits, swivel } from './grip-ik.js';
 import { validateFittedContact } from './pose.js';
-import { closeGrip, GripSkin } from './grip-skin.js';
+import { closeGrip, fitGrip, GripSkin } from './grip-skin.js';
 import { wrappedArm } from './wrap.js';
 import { ContactField } from './contact-field.js';
 import { bearingSkin, supportForearm } from './forearm-contact.js';
@@ -23,7 +23,7 @@ function handSkin(model, side) {
   const suffix = side < 0 ? '.R' : '.L';
   const groups = model.bones.map(({ name }) => {
     if (!name.endsWith(suffix)) return -1;
-    if (/^(elbow|forearmMid|wrist)\./.test(name)) return 0;
+    if (/^(elbow|forearmMid|wrist|metacarpal\d)\./.test(name)) return 0;
     if (name.startsWith('thumb')) return 1;
     return name.startsWith('finger') ? 2+Number(name[6]) : -1;
   });
@@ -59,7 +59,9 @@ function handSkin(model, side) {
     const shaft = m4.mul(wrist, m4.translation(0, ANATOMY.forearm, 0));
     const frames = { thumbMeta:thumb.metacarpal, thumb0:thumb.cmc, thumb1: thumb.mcp, elbow: shaft, forearmProx: shaft, forearmMid: shaft };
     for (let i = 0; i < 4; i++) {
-      fingerFrames(wrist, side, curl[i], i).forEach((frame, j) => { frames['finger'+i+'_'+j] = frame; });
+      const {meta,joints}=fingerChain({wrist,curl},side,0,i);
+      frames['metacarpal'+i]=meta;
+      joints.forEach((frame, j) => { frames['finger'+i+'_'+j] = frame; });
     }
     const transforms = model.bones.map(b => m4.mul(frames[b.name.split('.')[0]] ?? wrist, b.inverse));
     preserveVolume(skin, transforms, local, world);
@@ -343,6 +345,7 @@ export function contactSolver(model) {
       // mesh has a different palm and needs its own adaptive seat.
       const wrapped = (model.quads || c.supportSurface==='thumb') && wrappedArm(skeleton, limb, c);
       if (wrapped) {
+        fitGrip(patch ??= new GripSkin(patient),patient,wrapped,c);
         limbs[s] = wrapped;
         grips.push({ hand:hands[s], contact:c, wrapped });
         continue;

@@ -314,26 +314,24 @@ export function jointOverlay(views,select,edit) {
         const [u,v]=plane(v3.sub(p,center));
         return [w/2+c.pixels*(u+c.x),h/2+c.pixels*(v-c.y)];
       };
-      const close=c.pixels>815 || /\.(thumb|finger\d|wrist|hand)$/.test(selected);
-      const wrists=rig.nodes.filter(n=>n.id.endsWith('.wrist'));
+      const close=c.pixels>815 || articulations[selected].fine || /\.(wrist|hand)$/.test(selected);
+      const palms=Object.values(rig.palms);
       for (const [i,path] of rig.paths.entries()) {
-        if (rig.detailPaths.includes(i))continue;
-        const arm=wrists.some(n=>n.p===path[3]);
+        if (palms.some(p=>i>=p.first && i<=p.end))continue;
+        const arm=palms.some(p=>p.arm===i);
         const points=sequence((arm?path.slice(0,4):path).map(project));
         for (const cls of ['border','bone']) layer.append(svg('polyline',{points,class:cls}));
       }
-      if(close)for(const [i,node] of wrists.entries()){
-        // landmarks emits four fingers, the thumb and the outline per hand.
-        const rays=rig.detailPaths.slice(6*i,6*i+5).map(index=>rig.paths[index]);
-        drawPalm(layer,project,node.p,rays);
+      if(close)for(const [side,{first,end,arm}] of Object.entries(rig.palms)){
+        drawPalm(layer,project,rig.paths[arm][3],rig.paths.slice(first,end),
+          [0,1,2,3].map(i=>rig.nodes.find(node=>node.id===side+'.c'+i).p));
       }
       const joint=rig.nodes.find(n=>n.id===selected);
       if (joint && index===active) {
-        const p=project(joint.pivots?.[field] ?? joint.p);
+        const p=project(joint.p);
         anchor={x:p[0]+el.offsetLeft,y:p[1]+el.offsetTop};
         const tags=[];
         for (const [part,n] of joint.axes.entries()) {
-          if (joint.pivots && part!==field) continue;
           const f=articulations[selected].fields[part];
           const u=v3.normalize(v3.cross(n,Math.abs(n[1])<.85?[0,1,0]:[1,0,0]));
           const v=v3.cross(n,u);
@@ -358,24 +356,20 @@ export function jointOverlay(views,select,edit) {
           tag.textContent=f.axis;layer.append(tag);
         }
       }
-      const head=rig.paths[1].at(-1);
-      const ordered=rig.nodes.concat({id:'neck',p:head}).filter(n=>!n.fine || close || n.id===selected);
+      const ordered=rig.nodes.filter(n=>!n.fine || close || n.id===selected);
       ordered.sort((a,b)=>Number(a.id===selected)-Number(b.id===selected));
       for (const node of ordered) {
-        const pivots=node.pivots && close ? node.pivots : [node.p];
-        for (const [part,p] of pivots.entries()) {
-          const [cx,cy]=project(p);
+          const [cx,cy]=project(node.p);
           if (cx<0 || cy<0 || cx>w || cy>h) continue;
-          const chosen=node.id===selected && (part===field || !node.fine);
+          const chosen=node.id===selected;
           const definition=articulations[node.id];
-          const label=definition.label+(node.pivots?' · '+definition.fields[part].label:'');
-          const g=svg('g',{class:'landmark'+(node.fine?' finger':'')+(chosen?' selected':''),'data-point':node.id,'data-part':part,
+          const label=definition.label;
+          const g=svg('g',{class:'landmark'+(node.fine?' finger':'')+(chosen?' selected':''),'data-point':node.id,
             role:'button','aria-label':label,'aria-pressed':chosen,tabindex:index===0?0:-1});
           const title=svg('title');title.textContent=label;
           const size=node.fine?3.3:index===0?5:3.7;
           g.append(title,svg('circle',{cx,cy,r:size+4,class:'target'}),svg('circle',{cx,cy,r:chosen?size+1.6:size,class:'dot'}));
           layer.append(g);
-        }
       }
       if (hadFocus && focus) layer.querySelector('[data-point="'+focus+'"]')?.focus({preventScroll:true});
     }

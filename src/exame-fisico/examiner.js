@@ -2,7 +2,7 @@ import { constrainGrip, elbowLimit } from './grip-ik.js';
 import { NEUTRAL } from './data.js';
 import { pinchGrip } from './extremities.js';
 import { ANATOMY, buildScene, torsoShapes, thumbFrames, footRays } from './rig.js';
-import { ANATOMICAL_MODEL, FINGER, fingerTipLocal } from './anatomy.js';
+import { ANATOMICAL_MODEL, FINGER, MCMURRAY_FINGER, fingerTipLocal } from './anatomy.js';
 import { RAD, m4, v3, chain, place } from '../manobras-vestibulares/math.js';
 import { adjustContactNormalForOccupancy, describeJointOccupancy, mcmurrayHandCollision, PoseValidationError, validateSkeleton } from './pose.js';
 import { wrappedArm } from './wrap.js';
@@ -334,7 +334,7 @@ function solveMcmurrayArm(shoulder, contact, avoidance) {
   const upperAxis = unit(sub(shoulder, arm.middle));
   if (dot(upperAxis, forearmAxis) < Math.cos(155 * RAD)) return null;
   if (dot(forearmAxis, wrist.slice(4, 7)) < Math.cos(38 * RAD)) return null;
-  if (mcmurrayHandCollision(contact, wrist, { grip: contact.grip, thumb: thumbFrames(wrist, contact.side, 0) })) return null;
+  if (mcmurrayHandCollision(contact, wrist, { curl: MCMURRAY_FINGER.curl, thumb: thumbFrames(wrist, contact.side, 0) })) return null;
   if ((avoidance?.({ ...arm, end: wristPoint }) || 0) > .000002) return null;
   return { ...arm, end: wristPoint, wrist };
 }
@@ -668,7 +668,7 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
       hip: orientedFrame(hip, thighAxis, bentLeg ? shinAxis : facing),
       knee: orientedFrame(leg.middle, shinAxis, bentLeg ? scale(thighAxis, -1) : facing), ankle: ankleFrame,
       thumb: thumbFrames(wrist, s, contact?.pincer?.opposition ?? (m.id === 'mcmurray' ? 0 : .35)), footRays: footRays(ankleFrame, s, 0),
-      curl: contact?.pincer?.curl,
+      curl: contact?.mcmurrayInterline ? MCMURRAY_FINGER.curl : contact?.pincer?.curl,
       grip: contact ? contact.grip ?? (contact.reach ? 0 : .25) : null,
     };
     if (contact) {

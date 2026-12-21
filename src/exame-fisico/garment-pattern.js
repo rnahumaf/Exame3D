@@ -37,7 +37,7 @@ function neckline(p,quads) {
 export function cutPattern({positions:p,bones,joints,quads},piece) {
   const shirt=piece==='shirt', shorts=piece==='shorts', nodes=[], patches=[], corners=[], surface=[], samples=[], edges=new Map();
   const ids=new Map(), fine=new Map();
-  const isArm=bones.map(b=>/^(upperArm|shoulder|twist|elbow|forearm|wrist|finger|thumb)/.test(b.name));
+  const isArm=bones.map(b=>/^(upperArm|shoulder|twist|elbow|forearm|wrist|metacarpal|finger|thumb)/.test(b.name));
   const aboveCollar=shirt && neckline(p,quads);
   const arm=i=>isArm[joints[4*i]];
   function corner(i) {

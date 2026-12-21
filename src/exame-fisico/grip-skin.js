@@ -1,4 +1,6 @@
-import { clamp, smooth } from '../manobras-vestibulares/math.js';
+import { clamp, RAD, smooth, v3 } from '../manobras-vestibulares/math.js';
+import { FINGER, fingerChain, fingerTip } from './anatomy.js';
+import { moveThumb, thumbMotion } from './extremities.js';
 
 // A wrap touches both sides of the same limb. A height map seen from a
 // single direction would project the fingers onto the front of the shin.
@@ -78,6 +80,43 @@ export class GripSkin {
     }
     this.x=n[i];this.y=n[i+1];this.z=n[i+2];
     return (rx*this.x+ry*this.y+rz*this.z<0?-1:1)*Math.sqrt(best);
+  }
+}
+
+// The authored wrap fixes the arm and wrist. Make room for the bones
+// before compressing either skin, preserving the individual IP bends.
+export function fitGrip(field,patient,limb,contact) {
+  const {wrist,thumb,digits}=limb, {side}=contact;
+  field.index(patient,wrist.slice(12,15));
+  for (const [i,angles] of digits.entries()) {
+    const [a,b]=FINGER.rays[i].lengths;
+    for (let step=0;step<6;step++) {
+      const [,pip,dip]=fingerChain(limb,side,limb.grip,i).joints;
+      const depth=Math.max(.0045-field.sample(...pip.slice(12,15)),
+        .0045-field.sample(...dip.slice(12,15)),.0025-field.sample(...fingerTip(dip,i)));
+      if (depth<=.0001 || angles[0]<=0) break;
+      angles[0]=Math.max(0,angles[0]-Math.min(9,depth/((a+b)*RAD)));
+    }
+  }
+  // A prescribed thumb contact is already anchored by the protocol.
+  if (contact.supportSurface==='thumb') return;
+  const motion=thumbMotion(thumb,wrist,side);
+  let opp=0,open=0,axes=motion.axes;
+  for (let step=0;step<4;step++) {
+    const depth=.005-field.sample(...limb.thumb.knuckle);
+    if (depth<=.0001) break;
+    // On opposite sides of a limb the same opposition can either lift
+    // or bury the IP. Project both saddle rotations onto the skin normal.
+    const normal=[field.x,field.y,field.z];
+    const arm=v3.sub(limb.thumb.knuckle,thumb.saddle);
+    const rate=axis=>v3.dot(normal,v3.cross(axis,arm));
+    const a=rate(axes.opp), b=rate(axes.open);
+    const gain=Math.min(depth/(.010**2+a*a+b*b),.17/Math.hypot(a,b))/RAD;
+    opp+=gain*a;
+    open+=gain*b;
+    const moved=moveThumb(thumb,motion,{opp,open});
+    limb.thumb=moved.thumb;
+    axes=moved.axes;
   }
 }
 

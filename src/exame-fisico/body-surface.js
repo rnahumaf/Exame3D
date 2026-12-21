@@ -98,9 +98,13 @@ export function tissueFrames(frames, skeleton, limb, side, suffix, grip) {
     for (const name of ['shoulder', 'elbowSurface', 'elbow', 'forearmProx', 'forearmMid', 'wrist', 'thumbMeta', 'thumb0', 'thumb1']) {
       frames[name + suffix] = m4.mul(glide, frames[name + suffix]);
     }
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-      const name = 'finger' + i + '_' + j + suffix;
-      frames[name] = m4.mul(glide, frames[name]);
+    for (let i = 0; i < 4; i++) {
+      const bone='metacarpal'+i+suffix;
+      frames[bone]=m4.mul(glide,frames[bone]);
+      for (let j = 0; j < 3; j++) {
+        const name = 'finger' + i + '_' + j + suffix;
+        frames[name] = m4.mul(glide, frames[name]);
+      }
     }
   }
   const swing = chain(plane, m4.rx(flex), m4.rz(abd));
@@ -117,8 +121,7 @@ export function tissueFrames(frames, skeleton, limb, side, suffix, grip) {
     frames['twist' + i + suffix] = m4.mul(swing, m4.ry(side * flex + t * twist));
   }
   frames['hipSwing' + suffix] = m4.mul(limb.hip, m4.ry(-side * hR * RAD));
-  // Only the skin responds to pressure. Curl never translates an MCP
-  // off its socket or changes the span of the metacarpal block.
+  // The palm arch travels with the hand. Pressure affects only the skin.
   const direction = v3.normalize(v3.sub(axis(frames['elbow' + suffix], 12), socket));
   const adduction = ramp(0, 8, -shA);
   const frontFold = Math.max(adduction, ramp(22, 36, shP) * ramp(20, 65, shF));
@@ -132,18 +135,20 @@ export function tissueFrames(frames, skeleton, limb, side, suffix, grip) {
 // sockets. A rotating point blend makes the inner skin turn back on
 // itself in deep extension. Sweep the bind sections around a fillet
 // tangent to both shafts, preserving their width and depth.
-export function wristFit({positions:p,bones,joints,weights}) {
+export function wristFit({positions:p,bones,joints,weights},firstVertex=0) {
   const height=ANATOMY.shoulderHeight-ANATOMY.upperArm-ANATOMY.forearm;
   const patches=[];
-  const shaft=bones.map(b=>/^(elbow|forearmMid|wrist)\./.test(b.name));
+  const shaft=bones?.map(b=>/^(elbow|forearmMid|wrist)\./.test(b.name));
   for(const s of [-1,1]) {
     const vertices=[];
     const suffix=s<0?'.R':'.L';
-    for(let i=0,j=0;i<p.length;i+=3,j+=4) {
+    for(let i=3*firstVertex,j=4*firstVertex;i<p.length;i+=3,j+=4) {
       const y=p[i+1]-height;
       if(Math.abs(y)>.06 || s*p[i]<.15)continue;
-      let w=0;
-      for(let n=j;n<j+4;n++)if(shaft[joints[n]])w+=weights[n];
+      // A detached hand patch starts at its own wrist ring and has no
+      // forearm weights. The same falloff still protects its first ray.
+      let w=shaft?0:255;
+      if(shaft)for(let n=j;n<j+4;n++)if(shaft[joints[n]])w+=weights[n];
       const x=p[i]-s*ANATOMY.shoulderWidth/2;
       // Leave the first metacarpal and its web to the opposition rig.
       const weight=ramp(.12,.88,w/255)*(1-ramp(.020,.037,s*x)*ramp(.004,-.024,y));
