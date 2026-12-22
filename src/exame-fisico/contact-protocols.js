@@ -85,7 +85,10 @@ export const EXAMINER_CONTACTS = {
     hand('ankleLateral', 'working', { grasp: true, fixedPalm: true, wristBend: 20, orientationRequired: true }),
   ], 3),
   'estresse-valgo': repeat([hand('kneeLateral', 'support', { grasp: true, adaptSurface: false, elbowBelow: .075, forearmForwardMinimumM: .1 }), hand('ankleMedialTop', 'working', { grasp: true, adaptSurface: false, orientationRequired: true })], 3),
-  tinel: [pair('forearm', 'wrist'), [hand('forearm', 'support'), hand('median', 'working', { reach: .145 })], []],
+  tinel: [...repeat([
+    hand('forearm', 'support'),
+    hand('median', 'working', { fingertip: true, supportSurface: 'fingertips', grip: 0, reach: .145 }),
+  ], 2), []],
   phalen: [[], []],
   'phalen-invertido': [[], []],
   finkelstein: repeat([

@@ -234,7 +234,7 @@ export function bodySurface(source, role, options, withInset = false) {
   return (skeleton, pose, maneuver, side, cranial = headFrames(skeleton, maneuver, side), table, interaction, dt) => {
     let contact;
     if (examiner && interaction) {
-      solve ??= contactSolver(model);
+      solve ??= contactSolver(model, !!options.handPose);
       contact = solve(skeleton, interaction);
       skeleton = contact.skeleton;
     }

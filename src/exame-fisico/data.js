@@ -174,7 +174,7 @@ export const MANEUVERS = [
  'Irritabilidade do nervo mediano no túnel do carpo.', 'Parestesia ou choque irradiado para o território do mediano.',
  'Dor local à percussão, sem irradiação, não equivale ao sinal de Tinel.', ['wrist'],'standing',[
  step('Expor a face palmar','Apoie o antebraço e deixe a face palmar do punho voltada para cima.',wristPose),
- step('Percutir','Percuta suavemente sobre o trajeto do mediano na entrada do túnel do carpo.',wristPose,'tap','wrist'),
+ step('Percutir','Com a ponta do dedo médio, dê toques rápidos e leves sobre o nervo mediano na entrada do túnel do carpo.',wristPose,'tap','wrist'),
  step('Localizar o sintoma','Pergunte se o choque ou formigamento alcança polegar, indicador, médio ou metade radial do anular.',wristPose)]),
  make('phalen','Punho','Phalen',
  ['Teste de Phalen','Teste de flexão do punho'],

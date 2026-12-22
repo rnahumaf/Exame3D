@@ -1,5 +1,5 @@
 import { RAD, chain, clamp, lerp, m4, v3, smooth } from '../manobras-vestibulares/math.js';
-import { ANATOMY, ANATOMICAL_MODEL, fingerChain } from './anatomy.js';
+import { ANATOMY, ANATOMICAL_MODEL, FINGER, fingerChain } from './anatomy.js';
 import { thumbFrames } from './extremities.js';
 import { preserveVolume, updateNormals } from './skinning.js';
 import { holdElbowContact } from './flexures.js';
@@ -303,7 +303,7 @@ export function schematicContact(skeleton, seatArm) {
     limbs[side] = { ...arm, thumb: thumbFrames(wrist, side, skeleton.maneuverId === 'mcmurray' ? 0 : .35) };
   }
   for (const contact of skeleton.contacts) {
-    if (contact.part !== 'hand' || contact.pincer) continue;
+    if (contact.part !== 'hand' || contact.pincer || contact.tap) continue;
     const { side } = contact;
     const arm = wrappedArm(skeleton, limbs[side], contact);
     if (arm) { limbs[side] = arm; continue; }
@@ -320,7 +320,7 @@ export function schematicContact(skeleton, seatArm) {
   return validateFittedContact(fitted);
 }
 
-export function contactSolver(model) {
+export function contactSolver(model, mhrHands = false) {
   const hands = { '-1': handSkin(model, -1), 1: handSkin(model, 1) };
   let field, patch, rest, lastPatient, lastVersion;
   return (skeleton, { target: patient, seatArm, effort }) => {
@@ -341,6 +341,21 @@ export function contactSolver(model) {
       // both pads onto the same side of the held digit.
       if (c.part !== 'hand' || c.pincer) continue;
       const s = c.side, limb = limbs[s];
+      if (c.tap) {
+        // Seat the striking pose once along the normal. Keep the same
+        // offset on the upswing so the solver never pulls the finger back.
+        const { referencePosition: target, normal } = c;
+        field.project(patient, target, normal);
+        const wrist = [...limb.wrist];
+        const depth = field.depth(...target);
+        // Effective pulp beyond the terminal joint on each hand mesh.
+        const pad = mhrHands ? FINGER.radii[2] : .002;
+        const shift = clamp(depth + pad, -seatTravel, seatTravel);
+        wrist.splice(12, 3, ...add(origin(wrist), scale(normal, shift)));
+        const arm = seatArm(limb, wrist);
+        limbs[s] = { ...arm, thumb: thumbFrames(arm.wrist, s, limb.thumb.opposition) };
+        continue;
+      }
       // These paths are fitted to HM08. The legacy clothed triangle
       // mesh has a different palm and needs its own adaptive seat.
       const wrapped = (model.quads || c.supportSurface==='thumb') && wrappedArm(skeleton, limb, c);

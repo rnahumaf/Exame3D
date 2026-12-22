@@ -1,5 +1,5 @@
 import { posedPinch, THUMB_BIND } from './extremities.js';
-import { ANATOMY, ANATOMICAL_MODEL, JOINT_CHANNELS, POSE_NEUTRAL, FINGER, MCMURRAY_FINGER, fingerChain, fingerTipLocal } from './anatomy.js';
+import { ANATOMY, ANATOMICAL_MODEL, JOINT_CHANNELS, POSE_NEUTRAL, FINGER, MCMURRAY_FINGER, fingerChain, fingerTip, fingerTipLocal } from './anatomy.js';
 import { m4, v3 } from '../manobras-vestibulares/math.js';
 import { limbCollision, armClearance, torsoClearance, examinerLegTableClearance } from './geometry.js';
 import { EXAMINER_CONTACTS } from './contact-protocols.js';
@@ -642,7 +642,7 @@ export function validateSkeleton(skeleton, { role = 'manequim' } = {}) {
       if (expectedReach !== undefined && matches[0].reach !== expectedReach) {
         fail(`${role}: alcance do contato incompatível com a transição`, { target: spec.target, reach: matches[0].reach, expectedReach });
       }
-      if (maneuverId === 'tinel' && spec.target === 'median') established = pulse > .9;
+      if (maneuverId === 'tinel' && spec.target === 'median') established = stepIndex === 1 && pulse > .9;
       if (matches[0].established !== established) {
         fail(`${role}: estado de contato incompatível com o progresso`, { target: spec.target, established: matches[0].established, expected: established, progress, pulse });
       }
@@ -700,9 +700,11 @@ export function validateSkeleton(skeleton, { role = 'manequim' } = {}) {
     if (!contact.actual || !contact.position || !contact.actual.every(Number.isFinite) || !contact.position.every(Number.isFinite)) {
       fail(`${role}: contato essencial sem posição válida`, { target: contact.target });
     }
-    let actual = contact.supportSurface === 'thumb' ? skeleton.limbs[contact.side].thumb.tip
-      : contact.pinch ? validatePinch(contact, skeleton.limbs[contact.side], role) : contact.part === 'hand'
-      ? m4.point(skeleton.limbs[contact.side].wrist, contact.fingertip ? fingerTipLocal(contact.side, contact.grip) : [0, -(contact.reach || .065), contact.padding ?? .02])
+    const hand = skeleton.limbs[contact.side];
+    let actual = contact.target === 'median' ? fingerTip(fingerChain(hand, contact.side, hand.grip, 1).joints[2], 1)
+      : contact.supportSurface === 'thumb' ? hand.thumb.tip
+      : contact.pinch ? validatePinch(contact, hand, role) : contact.part === 'hand'
+      ? m4.point(hand.wrist, contact.fingertip ? fingerTipLocal(contact.side, contact.grip) : [0, -(contact.reach || .065), contact.padding ?? .02])
       : contact.actual;
     if (skeleton.maneuverId === 'hawkins-kennedy' && contact.target === 'oppositeShoulder') actual = v3.sub(actual, v3.scale(contact.normal, FINGER.radii[2]));
     if (contact.part === 'forearm') {

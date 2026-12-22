@@ -236,6 +236,9 @@ export function cameraPreset(m,side=-1,view='auto'){
  if(m.id==='thompson'){target=v3.scale(v3.add(k.points.calf,k.points.ankle),.5);target[1]-=.04;radius=1.5;}
  if(m.id==='windlass'){target=k.points.hallux;radius=.98;azimuth=-side*145;elevation=43;}
  if(m.decisionRule&&m.posture==='standing'){target=[0,.95,0];radius=3.5;elevation=15;}
+ if(m.id==='tinel'&&view==='auto'){
+  target=v3.add(k.points.median,[-side*.005,.026,.01]);radius=.53;azimuth=side*100;elevation=38;
+ }
  if(view==='front'){azimuth=0;elevation=m.posture==='standing'?10:65;}
  if(view==='side'){azimuth=side*90;elevation=15;}
  if(view==='top'){azimuth=0;elevation=89;}

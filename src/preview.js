@@ -52,7 +52,7 @@ export function preview(canvas, state, update, fail) {
         delete state.nextEdit;
         if(state.request)schedule();
       }
-      const scene=frameAt({...state,pulse:motionPulse(state.progress)},surfaces);
+      const scene=frameAt({...state,pulse:motionPulse(state.progress,id)},surfaces);
       if (reset) {
         camera.offset=[0,0,0];
         const m=MANEUVERS.find(m=>m.id===id);
@@ -89,7 +89,7 @@ export function preview(canvas, state, update, fail) {
   schedule();
   editor.configure(current().examiner);
   return {seek,play,schedule,configure:editor.configure,step:direction=>{
-    const n=intervalsForSpeed(state.speed);
+    const n=intervalsForSpeed(state.speed,state.id);
     seek((Math.round(state.progress*n)+direction)/n);
   }};
 }

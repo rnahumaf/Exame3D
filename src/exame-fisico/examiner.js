@@ -1,6 +1,7 @@
 import { constrainGrip, elbowLimit } from './grip-ik.js';
 import { NEUTRAL } from './data.js';
 import { pinchGrip } from './extremities.js';
+import { tinelHand, tinelPulse } from './tinel.js';
 import { ANATOMY, buildScene, torsoShapes, thumbFrames, footRays } from './rig.js';
 import { ANATOMICAL_MODEL, FINGER, MCMURRAY_FINGER, fingerTipLocal } from './anatomy.js';
 import { RAD, m4, v3, chain, place } from '../manobras-vestibulares/math.js';
@@ -376,6 +377,11 @@ function solveFreeHandArm(shoulder, contact, bend, avoidance) {
 
 // A grasp can roll around a joint; a fixed pressure contact keeps its palm normal.
 export function solveContactArm(shoulder, contact, bend, avoidance = null) {
+  if (contact.tap) {
+    const { wrist } = contact.tap;
+    const pole = [-contact.side * .83, -.33, .45];
+    return { ...solveLimb(shoulder, point(wrist), ANATOMY.upperArm, ANATOMY.forearm, pole), wrist };
+  }
   if (contact.fingertip) return solveFreeHandArm(shoulder, contact, bend, avoidance);
   if (contact.grasp && !contact.fixedPalm) return solveFreeHandArm(shoulder, contact, bend, avoidance);
   if (avoidance && contact.wristBend === undefined) {
@@ -467,7 +473,7 @@ function seatArm(limb, wrist, pole = 0) {
   return { ...limb, shoulder: frames[0], elbow: frames[1], wrist };
 }
 
-export function buildExaminer(patient, m, side, stepIndex, { progress = stepIndex, pulse = 0, surface, showBody = true } = {}) {
+export function buildExaminer(patient, m, side, stepIndex, { progress = stepIndex, pulse = m.id === 'tinel' ? tinelPulse(progress) : 0, surface, showBody = true } = {}) {
   validateSkeleton(patient, { role: `${m.id}: paciente` });
   const specs = EXAMINER_CONTACTS[m.id]?.[stepIndex];
   if (!specs) throw new PoseValidationError(`Contatos não definidos: ${m.id}, etapa ${stepIndex + 1}`);
@@ -519,9 +525,8 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
       c.pincer = pinchGrip(c.side, width, finger, c.transition?.blend);
     }
     if (m.id === 'tinel' && c.target === 'median') {
-      c.position = add(c.position, scale(c.normal, .012 * (1 - pulse) * blend));
-      c.established = pulse > .9;
-      c.seating = (1 - blend) ** 2 + blend ** 2 * clamp((pulse + 1) / 1.9, 0, 1);
+      c.tap = tinelHand(patient.limbs[side].elbow, side, c.position, pulse);
+      c.established = stepIndex === 1 && pulse > .9;
     }
     return c;
   });
@@ -632,7 +637,11 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
     const avoidance = m.id === 'hawkins-kennedy' ? armAvoidance(shoulder, volumes) : shoulderProtocol ? null : armAvoidance(shoulder, volumes);
     const thumbHold = contact?.supportSurface === 'thumb' &&
       wrappedArm({root, maneuverId:m.id, progress}, {}, contact);
-    const arm = thumbHold ? {middle:point(thumbHold.elbow), end:point(thumbHold.wrist), wrist:thumbHold.wrist} : !contact ? { middle: point(restingElbow), end: point(restingWrist) } : supported ? { middle: supportingArm.elbow, end: point(wrist) } : solveContactArm(shoulder, contact, bend, avoidance);
+    let arm;
+    if (thumbHold) arm = { middle:point(thumbHold.elbow), end:point(thumbHold.wrist), wrist:thumbHold.wrist };
+    else if (!contact) arm = { middle: point(restingElbow), end: point(restingWrist) };
+    else if (supported) arm = { middle: supportingArm.elbow, end: point(wrist) };
+    else arm = solveContactArm(shoulder, contact, bend, avoidance);
     if (!arm) throw new PoseValidationError(`Contato fora do alcance anatômico: ${m.id}, ${contact.target}`, { bestApproach: contact.debugBestApproach, shoulder, target: contact.position, normal: contact.normal });
     if (arm.wrist) wrist = arm.wrist;
     if (contact && arm.handDirection) contact.handDirection = arm.handDirection;
@@ -667,13 +676,14 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
       elbow: contact ? elbowFrame : restingElbow, wrist,
       hip: orientedFrame(hip, thighAxis, bentLeg ? shinAxis : facing),
       knee: orientedFrame(leg.middle, shinAxis, bentLeg ? scale(thighAxis, -1) : facing), ankle: ankleFrame,
-      thumb: thumbFrames(wrist, s, contact?.pincer?.opposition ?? (m.id === 'mcmurray' ? 0 : .35)), footRays: footRays(ankleFrame, s, 0),
-      curl: contact?.mcmurrayInterline ? MCMURRAY_FINGER.curl : contact?.pincer?.curl,
+      thumb: thumbFrames(wrist, s, contact?.tap ? .1 : contact?.pincer?.opposition ?? (m.id === 'mcmurray' ? 0 : .35)), footRays: footRays(ankleFrame, s, 0),
+      curl: contact?.mcmurrayInterline ? MCMURRAY_FINGER.curl : contact?.tap?.curl ?? contact?.pincer?.curl,
       grip: contact ? contact.grip ?? (contact.reach ? 0 : .25) : null,
     };
     if (contact) {
       if (thumbHold) Object.assign(limbs[s], thumbHold);
-      contact.actual = thumbHold ? thumbHold.thumb.tip : point(wrist, contact.pincer?.pivot ?? (contact.fingertip ? fingerTipLocal(contact.side, contact.grip) : [0, -(contact.reach || .065), contact.padding ?? .02]));
+      if (contact.tap) contact.position = contact.tap.position;
+      contact.actual = thumbHold ? thumbHold.thumb.tip : point(wrist, contact.pincer?.pivot ?? (contact.fingertip ? fingerTipLocal(contact.side, contact.tap?.curl[1] ?? contact.grip) : [0, -(contact.reach || .065), contact.padding ?? .02]));
       if (m.id === 'hawkins-kennedy' && contact.target === 'oppositeShoulder') contact.actual = sub(contact.actual, scale(contact.normal, FINGER.radii[2]));
       contact.error = length(sub(contact.actual, contact.position));
       if (contact.orientationRequired || contact.palmRequired) {
@@ -725,7 +735,8 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
 }
 
 export function contactGuides(examiner) {
-  return examiner.contacts.filter(c => c.established).map(contact => {
+  // The striking fingertip already marks the contact when visible.
+  return examiner.contacts.filter(c => c.established && !(c.tap && examiner.meshes.length)).map(contact => {
     const fineContact = contact.fingertip || ['hallux', 'forefootGrip', 'interspace', 'thumb', 'median'].includes(contact.target);
     const radius = fineContact ? .0085 : .016;
     return {

@@ -1,5 +1,10 @@
-export const intervalsForSpeed = speed => Math.max(10, Math.ceil(16/speed));
-export const motionPulse = time => Math.sin(time*Math.PI*8);
+import { TINEL_BEATS, tinelPulse } from './tinel.js';
+
+// Always sample each impact and rebound, including fast playback.
+export const intervalsForSpeed = (speed, id) => id === 'tinel'
+  ? 2 * TINEL_BEATS * Math.max(1, Math.ceil(1/speed)) : Math.max(10, Math.ceil(16/speed));
+export const motionPulse = (time, id, reduced = false) => id === 'tinel'
+  ? tinelPulse(time, reduced) : reduced ? 0 : Math.sin(time*Math.PI*8);
 
 // Keep the expensive pose solver off the event loop. Retain the bracketing
 // poses plus at most one future sample. Guides and camera use the exact UI
@@ -47,6 +52,12 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
   const key=(s,reduced)=>[s.id,s.side,s.examiner,reduced,s.variant].join('|');
   function limit(state,next,reduced) {
     if(key(state,reduced)!==signature || !queue.length || state.progress<start) return state.progress;
+    // Interpolation alone can skip the exact frame where the fingertip
+    // meets the wrist, even with both poses ready in the worker queue.
+    if(state.id==='tinel' && !reduced && state.examiner && state.progress<1) {
+      const impact = Math.max(2, Math.floor(state.progress * TINEL_BEATS) + 1) / TINEL_BEATS;
+      next = Math.min(next, impact);
+    }
     return Math.max(state.progress,Math.min(next,queue.at(-1).time));
   }
   function view(state,end,reduced) {
@@ -61,11 +72,11 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
     // One step in reserve even when paused, so Play can start immediately.
     const tail=queue.at(-1);
     if(!pending && (!tail || (queue.length<(playing?3:2) && tail.time<end))) {
-      const last=tail?.time??t, n=intervalsForSpeed(speed);
+      const last=tail?.time??t, n=intervalsForSpeed(speed,id);
       const time=tail?Math.min(end,(Math.floor(last*n+1e-7)+1)/n):t;
       pending={time,queue};
       worker.postMessage({id,side,examiner,variant:state.variant,progress:time,elapsed:(time-last)*stepSeconds/speed,
-        pulse:reduced?0:motionPulse(time),room:false,guides:false});
+        pulse:motionPulse(time,id,reduced),room:false,guides:false});
     }
     if(!queue.length) return null;
     if(display?.time===t) return display.surfaces;

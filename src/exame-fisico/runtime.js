@@ -4,6 +4,7 @@ import { buildHuman, buildRoom } from '../manobras-vestibulares/rig.js';
 import { buildScene } from './rig.js';
 import { buildExaminer, contactGuides, EXAMINER_CONTACTS } from './examiner.js';
 import { PoseValidationError } from './pose.js';
+import { tinelPulse } from './tinel.js';
 
 const vestibular = Object.freeze({ epley: PROTOCOLS.epleyRight, 'dix-hallpike': PROTOCOLS.dixHallpike });
 const byId = new Map(MANEUVERS.map(m => [m.id, m]));
@@ -14,7 +15,7 @@ export const catalog = [...byId.values()].map(m => ({
 }));
 
 export function frameAt({ id, progress = 0, side = -1, guides = true, room = true,
-  examiner = true, pulse = 0, elapsed = 0 }, surfaces) {
+  examiner = true, pulse = id === 'tinel' ? tinelPulse(progress) : 0, elapsed = 0 }, surfaces) {
   const source = byId.get(id);
   if (!source || ![-1, 1].includes(side) || !Number.isFinite(progress) || progress < 0 || progress > source.steps.length - 1) {
     throw new PoseValidationError('Manobra, lado ou progresso inválido', { id, side, progress });
