@@ -160,6 +160,7 @@ section:focus-visible{outline-offset:-3px}
 #message{z-index:2}
 @media(max-width:720px),(max-height:580px){
   #selection{padding:7px 9px;width:236px}
+  #joint{font-size:13px}
   #axes .axis{margin:6px 0}
 }
 @media(max-width:520px){

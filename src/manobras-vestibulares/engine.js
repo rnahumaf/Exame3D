@@ -322,9 +322,28 @@ export class OrbitCamera {
   }
   zoom(factor) {this.radius=clamp(this.radius*factor,.53,8);this.onChange();}
   track(point) {this.target=v3.add(point,this.offset);}
-  pan(dx,dy,height) {
+  basis() {
     const back=v3.normalize(v3.sub(this.eye(),this.target));
-    const right=v3.normalize(v3.cross(this.up??[0,1,0],back)),up=v3.cross(back,right);
+    const right=v3.normalize(v3.cross(this.up??[0,1,0],back));
+    return [right,v3.cross(back,right),back];
+  }
+  orbit(yaw,pitch) {
+    // Rotate the whole camera about the selected landmark, including
+    // any pan. Preserve its camera-space depth as well as its pixel.
+    const point=this.pivot?.();
+    const before=point && this.basis();
+    this.azimuth+=yaw;
+    this.elevation=clamp(this.elevation+pitch,-.12,Math.PI/2-.008);
+    if(point) {
+      const relative=v3.sub(this.target,point);
+      const target=this.basis().reduce((p,axis,i)=>v3.add(p,v3.scale(axis,v3.dot(relative,before[i]))),point);
+      this.offset=v3.add(this.offset,v3.sub(target,this.target));
+      this.target=target;
+    }
+    this.onChange();
+  }
+  pan(dx,dy,height) {
+    const [right,up]=this.basis();
     const units=2*this.radius*Math.tan(18*RAD)/Math.max(height,1);
     const shift=v3.add(v3.scale(right,-dx*units),v3.scale(up,dy*units));
     this.offset=v3.add(this.offset,shift);
@@ -359,10 +378,7 @@ export class OrbitCamera {
         const dx=e.clientX-lastSingle[0],dy=e.clientY-lastSingle[1];
         lastSingle=[e.clientX,e.clientY];
         if(e.pointerType==='mouse' && ((e.buttons&4) || e.shiftKey)) this.pan(dx,dy,canvas.clientHeight);
-        else {
-          this.azimuth-=dx*.006;this.elevation=clamp(this.elevation+dy*.006,-.12,Math.PI/2-.008);
-          this.onChange();
-        }
+        else this.orbit(-dx*.006,dy*.006);
       } else lastSingle=[e.clientX,e.clientY];
     });
     const release=e=>{this.pointers.delete(e.pointerId);lastSingle=null;lastPinch=0;};
@@ -371,7 +387,7 @@ export class OrbitCamera {
     canvas.addEventListener('keydown',e=>{
       if(!e.shiftKey)return;
       const a={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];
-      if(a){e.preventDefault();e.stopPropagation();this.azimuth+=a[0];this.elevation=clamp(this.elevation+a[1],-.12,1.562);this.onChange();}
+      if(a){e.preventDefault();e.stopPropagation();this.orbit(...a);}
     });
   }
 }

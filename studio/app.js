@@ -1,4 +1,5 @@
 import { axisInput } from '../src/axis-input.js';
+import { turnView } from '../src/selection-orbit.js';
 import * as initialControls from './poses.js';
 import { renderer, jointOverlay } from './render.js';
 
@@ -48,6 +49,10 @@ function schedule() {
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 for (const {el,camera:c} of views) {
   let last;
+  const orbit=(dx,dy)=>{
+    const node=options.skeleton && rig?.nodes.find(n=>n.id===selection);
+    turnView(c,dx,dy,screen?.center,node?.p);
+  };
   const zoom=(factor,x=0,y=0)=>{
     const scale=clamp(c.scale*factor,.42,14);
     const shift=(1-c.scale/scale)/(c.pixels||1);
@@ -68,7 +73,7 @@ for (const {el,camera:c} of views) {
     if(e.shiftKey || e.buttons!==1){
       c.x+=dx/(c.pixels||1);c.y-=dy/(c.pixels||1);
     }else{
-      c.yaw-=dx*.009;c.pitch=clamp(c.pitch+dy*.009,-1.54,1.54);
+      orbit(-dx*.009,dy*.009);
     }
     last=e;
     schedule();
@@ -89,7 +94,7 @@ for (const {el,camera:c} of views) {
       const dx=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft');
       const dy=Number(e.key==='ArrowUp')-Number(e.key==='ArrowDown');
       if(e.shiftKey){c.x+=dx*.05/c.scale;c.y+=dy*.05/c.scale;}
-      else{c.yaw+=dx*.15;c.pitch=clamp(c.pitch+dy*.15,-1.54,1.54);}
+      else orbit(dx*.15,dy*.15);
     }else if(e.key==='Home') Object.assign(c,defaults[views.findIndex(v=>v.el===el)]);
     else return;
     e.preventDefault();schedule();save();

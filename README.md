@@ -8,7 +8,7 @@ No checkout local, execute `npm start` ou `npm run dev`. O estúdio abre uma jan
 
 A primeira pose é **Kung fu · Garça**, sem roupa ou cabelo e com os quadriláteros visíveis. As três vistas mostram o mesmo corpo. Arraste para girar, use a roda para aproximar e Shift com arraste para mover. Com o foco em uma vista, as setas giram, Shift e as setas movem, + e − ajustam o zoom e Home restaura a câmera. **Recentrar** enquadra a pose nas três vistas.
 
-1. Ative **Esqueleto**. Clique em um ponto em qualquer vista ou escolha a articulação pelo nome. Aproxime a mão para alcançar o polegar e as falanges.
+1. Ative **Esqueleto**. Clique em um ponto em qualquer vista ou escolha a articulação pelo nome. Ao girar a vista, a câmera mantém o ponto selecionado no mesmo lugar da tela. Isso vale também depois de aproximar ou deslocar a vista. Com o esqueleto oculto, a câmera gira em torno do enquadramento geral.
 2. Cada ponto tem três eixos locais. Arraste um anel para girar a articulação ou arraste a letra do eixo ou o valor para os lados. Com Shift, cada pixel ajusta um décimo de grau. Para digitar, clique no valor e confirme com Enter. As setas para cima e para baixo também ajustam o valor. Fechamento da mão e oposição do polegar usam porcentagens do controle. No antebraço, zero indica a posição intermediária entre pronação e supinação.
 3. Os campos aceitam valores sem limites angulares predefinidos. Quando a pele toca outra parte do corpo ou o chão, o movimento para sem aviso. Arraste no sentido inverso para recuar.
 4. Use **Copiar pose** para copiar o JSON com o lado, a articulação, o eixo, os valores e as câmeras. **Restaurar** recupera a pose de partida. Trocar de pose também limpa os ajustes.
@@ -27,7 +27,7 @@ Escolha **Examinador** ou **Paciente** na barra superior e ative **Esqueleto**. 
 
 Ao selecionar um punho, uma mão ou um dedo, use **Focar mão** para ampliar a mão e ver apenas as articulações dela. **Voltar à vista** recupera a câmera anterior.
 
-Arraste um anel na cena ou ajuste os campos **X**, **Y** e **Z** no topo como em **Pose livre**. Os novos eixos começam em zero na pose do quadro. O movimento manual para ao encontrar o próprio corpo, o outro personagem, o chão, a maca ou o apoio da cabeça. Um apoio que já existe no quadro pode impedir o giro. Para soltar a região, afaste primeiro o personagem que a segura. **Restaurar pose** descarta os ajustes do personagem selecionado. Reproduzir ou mudar de quadro descarta os ajustes temporários dos dois personagens.
+Arraste um anel na cena ou ajuste os campos **X**, **Y** e **Z** no topo como em **Pose livre**. A câmera gira ao redor da articulação selecionada, inclusive ao usar **Focar mão**. Os novos eixos começam em zero na pose do quadro. O movimento manual para ao encontrar o próprio corpo, o outro personagem, o chão, a maca ou o apoio da cabeça. Um apoio que já existe no quadro pode impedir o giro. Para soltar a região, afaste primeiro o personagem que a segura. **Restaurar pose** descarta os ajustes do personagem selecionado. Reproduzir ou mudar de quadro descarta os ajustes temporários dos dois personagens.
 
 ### Superfície e contatos do estúdio
 

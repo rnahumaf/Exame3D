@@ -1,4 +1,6 @@
 import { drawPalm } from '../src/palm-rays.js';
+import { ringDrag } from '../src/axis-input.js';
+import { viewPlane } from '../src/selection-orbit.js';
 import { skinShading } from '../src/exame-fisico/hm08-shading.js';
 import { BODY_COLORS } from '../src/exame-fisico/materials.js';
 
@@ -260,37 +262,19 @@ export function jointOverlay(views,select,edit) {
       const code=articulations[key].fields[part].code;
       const box=layer.getBoundingClientRect();
       const x=e.clientX-box.left, y=e.clientY-box.top;
-      const curve=ring?.curve;
-      let nearest=0, distance=Infinity;
-      if (curve) for (const [i,p] of curve.entries()) {
-        const d=Math.hypot(x-p[0],y-p[1]);
-        if (d<distance) {distance=d;nearest=i;}
-      }
       layer.setPointerCapture(e.pointerId);
-      drag={pointer:e.pointerId,code,value,x,y,curve,nearest,offset:0};
+      drag={pointer:e.pointerId,code,value,x,y,angle:ring && ringDrag(ring.curve,x,y)};
     });
     layer.addEventListener('pointermove',e=>{
       if (!drag || drag.pointer!==e.pointerId) return;
       e.stopPropagation();
       const b=layer.getBoundingClientRect(), x=e.clientX-b.left, y=e.clientY-b.top;
-      const {curve,value,code}=drag;
-      if (curve) {
-        const n=curve.length;
-        let best=Infinity, delta=0;
-        for (let k=-n/4;k<=n/4;k++) {
-          const p=curve[(drag.nearest+k+n)%n];
-          const d=(p[0]-x)**2+(p[1]-y)**2+.002*k*k;
-          if (d<best) {best=d;delta=k;}
-        }
-        drag.nearest=(drag.nearest+delta+n)%n;
-        drag.offset+=delta*360/n;
-      } else {
-        const dx=x-drag.x,dy=drag.y-y;
-        drag.offset=(Math.abs(dx)>Math.abs(dy)?dx:dy)*.72;
-      }
-      if (Math.abs(drag.offset)>.1 || drag.moved) {
+      const {angle,value,code}=drag;
+      const dx=x-drag.x,dy=drag.y-y;
+      const offset=angle?angle(x,y):(Math.abs(dx)>Math.abs(dy)?dx:dy)*.72;
+      if (Math.abs(offset)>.1 || drag.moved) {
         drag.moved=true;
-        edit(code,Math.round(value+drag.offset));
+        edit(code,Math.round(value+offset));
       }
     });
     layer.addEventListener('lostpointercapture',()=>{drag=null;});
@@ -307,9 +291,11 @@ export function jointOverlay(views,select,edit) {
       layer.replaceChildren();
       if (!rig || !center) continue;
       const w=el.clientWidth,h=el.clientHeight;
-      const x=[Math.cos(c.yaw),0,-Math.sin(c.yaw)];
-      const y=[-Math.sin(c.yaw)*Math.sin(c.pitch),Math.cos(c.pitch),-Math.cos(c.yaw)*Math.sin(c.pitch)];
-      const plane=v=>[v3.dot(x,v),-v3.dot(y,v)];
+      const basis=viewPlane(c);
+      const plane=v=>{
+        const [x,y]=basis(v);
+        return [x,-y];
+      };
       const project=p=>{
         const [u,v]=plane(v3.sub(p,center));
         return [w/2+c.pixels*(u+c.x),h/2+c.pixels*(v-c.y)];

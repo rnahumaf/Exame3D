@@ -3,6 +3,28 @@
 const rounded=n=>Math.round(n*10)/10;
 const format=(n,unit)=>String(rounded(n)).replace('.',',')+unit;
 
+// Use the projected circle as it was at pointer-down. Stay on the same
+// branch when the ring is nearly edge-on, and unwrap whole revolutions.
+export function ringDrag(curve,x,y) {
+  let nearest=0,distance=Infinity,offset=0;
+  for(const [i,p] of curve.entries()) {
+    const d=Math.hypot(x-p[0],y-p[1]);
+    if(d<distance){distance=d;nearest=i;}
+  }
+  return (x,y)=>{
+    const n=curve.length;
+    let best=Infinity,delta=0;
+    for(let k=-n/4;k<=n/4;k++) {
+      const p=curve[(nearest+k+n)%n];
+      const d=(p[0]-x)**2+(p[1]-y)**2+.002*k*k;
+      if(d<best){best=d;delta=k;}
+    }
+    nearest=(nearest+delta+n)%n;
+    offset+=delta*360/n;
+    return offset;
+  };
+}
+
 export function axisInput(field,title,change,activate) {
   const {axis,unit}=field;
   const box=document.createElement('span'),badge=document.createElement('b');

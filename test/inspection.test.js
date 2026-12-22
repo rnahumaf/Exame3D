@@ -5,6 +5,8 @@ import {controls,inputsFor,inspectPose} from '../src/inspection-pose.js';
 import {inspectionScene} from '../src/inspection-scene.js';
 import {loadExamSurfaces} from '../src/exame-fisico/exam-surfaces.js';
 import {m4,v3,RAD} from '../src/manobras-vestibulares/math.js';
+import {OrbitCamera} from '../src/manobras-vestibulares/engine.js';
+import {turnView,viewPlane} from '../src/selection-orbit.js';
 
 const bytes=async name=>new Uint8Array(await readFile(new URL('../src/exame-fisico/'+name+'.glb',import.meta.url))).buffer;
 const {poseTransform,prepare,render}=inspectionScene();
@@ -27,6 +29,29 @@ function frame(id,edits={},side=-1) {
 }
 const distance=(a,b)=>v3.length(v3.sub(a,b));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7, a+' ≠ '+b);
+
+test('as duas câmeras giram no ponto selecionado mesmo após deslocamento, zoom e troca de articulação',()=>{
+  const camera=new OrbitCamera(null);
+  const center=[.1,.9,.2], view={yaw:.4,pitch:.1,x:.21,y:-.15};
+  camera.pan(80,-65,780);
+  camera.zoom(.7);
+  const flat=p=>{
+    const [x,y]=viewPlane(view)(v3.sub(p,center));
+    return [x+view.x,y+view.y];
+  };
+  const perspective=p=>m4.point(m4.lookAt(camera.eye(),camera.target,camera.up),p);
+  for(const pivot of [[.25,1.36,.5],[-.24,.85,.17]]) {
+    camera.pivot=()=>pivot;
+    const a=flat(pivot), b=perspective(pivot), other=perspective(center);
+    for(const [dx,dy] of [[.71,.5],[-.24,1.6],[1.7,-2]]) {
+      turnView(view,dx,dy,center,pivot);
+      camera.orbit(dx,dy);
+      near(distance(flat(pivot),a),0);
+      near(distance(perspective(pivot),b),0);
+      assert.ok(distance(perspective(center),other)>.01);
+    }
+  }
+});
 
 test('cada um dos 58 pontos dos dois personagens oferece os três eixos locais e mantém os controles de preensão',()=>{
   for(const [id,side] of [['gaveta-anterior',-1],['gaveta-posterior',1],['jobe',1],['epley',-1]]) {

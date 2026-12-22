@@ -1,4 +1,4 @@
-import { axisInput } from './axis-input.js';
+import { axisInput, ringDrag } from './axis-input.js';
 import { clamp, m4 } from './manobras-vestibulares/math.js';
 import { controls, inputsFor } from './inspection-pose.js';
 import { onHand } from './palm-rays.js';
@@ -39,6 +39,7 @@ export function inspector(renderer,state,seek,schedule,camera) {
   const selected=()=>controls[state.selection[state.actor]]??controls['right.elbow'];
   const layer=()=>state.layers[state.actor];
   let last,drag,rig;
+  camera.pivot=()=>state.skeleton && rig?.nodes[selected().id]?.p;
   function settings() {
     for(const button of actor.children)button.setAttribute('aria-pressed',String(button.value===state.actor));
     for(const key of panelKeys)get('exam-'+key).checked=layer()[key];
@@ -142,7 +143,9 @@ export function inspector(renderer,state,seek,schedule,camera) {
       choose(id);
     } else if(e.target.hasAttribute('data-axis')) {
       const axis=Number(e.target.dataset.axis),{code}=selected().fields[axis];
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,code,value:rig.values[code]};
+      const box=overlay.getBoundingClientRect();
+      drag={id:e.pointerId,code,value:rig.values[code],
+        angle:ringDrag(e.target.curve,e.clientX-box.left,e.clientY-box.top)};
       overlay.setPointerCapture(e.pointerId);
       seek(state.progress);
     }
@@ -154,7 +157,10 @@ export function inspector(renderer,state,seek,schedule,camera) {
       drag.x=e.clientX;drag.y=e.clientY;
       return;
     }
-    const delta=(e.clientX-drag.x+drag.y-e.clientY)*.45;
+    const rect=overlay.getBoundingClientRect();
+    const delta=drag.angle(e.clientX-rect.left,e.clientY-rect.top);
+    if(!delta && !drag.moved)return;
+    drag.moved=true;
     edit(drag.code,Math.round(drag.value+delta));
   });
   overlay.addEventListener('lostpointercapture',()=>{drag=null;});

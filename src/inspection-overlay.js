@@ -121,14 +121,15 @@ export function skeletonOverlay(layer,renderer,rig,selected,controls,focusSide) 
     const u=v3.normalize(v3.cross(axis,Math.abs(axis[2])<.8?[0,0,1]:[0,1,0]));
     const v=v3.normalize(v3.cross(axis,u));
     const r=clampRadius(v3.length(v3.sub(renderer.eye,p)),renderer.canvas.clientHeight);
-    const ring=Array.from({length:61},(_,n)=>{
-      const t=n*Math.PI/30;
+    const ring=Array.from({length:360},(_,n)=>{
+      const t=n*Math.PI/180;
       return project(v3.add(p,v3.add(v3.scale(u,r*Math.cos(t)),v3.scale(v,r*Math.sin(t)))));
     });
     if(ring.some(pt=>!pt.visible))return;
-    const points=ring.map(coords).join(' ');
-    content.append(svg('polyline',{points,class:'orbit axis-'+selected.fields[i].axis}),
-      svg('polyline',{points,class:'grab-ring','data-axis':i}));
+    const points=ring.filter((_,k)=>k%5===0).concat(ring[0]).map(coords).join(' ');
+    const handle=svg('polyline',{points,class:'grab-ring','data-axis':i});
+    handle.curve=ring.map(q=>[q.x,q.y]);
+    content.append(svg('polyline',{points,class:'orbit axis-'+selected.fields[i].axis}),handle);
   });
   // Use compact targets at a distance. Keep every finger of both hands
   // selectable without changing the orbit or switching inspection modes.
