@@ -23,13 +23,13 @@ export function postureCut(id, fromTime, toTime) {
   return at(fromTime) !== at(toTime);
 }
 
-export function frameAt({ id, progress = 0, side = -1, guides = true, room = true,
+export function frameAt({ id, progress = 0, side = -1, guides = true, room = true, streamed = false,
   examiner = true, pulse = id === 'tinel' ? tinelPulse(progress) : 0, elapsed = 0 }, surfaces) {
   const source = byId.get(id);
   if (!source || ![-1, 1].includes(side) || !Number.isFinite(progress) || progress < 0 || progress > source.steps.length - 1) {
     throw new PoseValidationError('Manobra, lado ou progresso inválido', { id, side, progress });
   }
-  if (![guides, room, examiner].every(value => typeof value === 'boolean') ||
+  if (![guides, room, examiner, streamed].every(value => typeof value === 'boolean') ||
       !Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(pulse) || Math.abs(pulse) > 1) {
     throw new PoseValidationError('Parâmetros de animação inválidos');
   }
@@ -50,8 +50,12 @@ export function frameAt({ id, progress = 0, side = -1, guides = true, room = tru
     guides, guideSupport: false, room, stepIndex, pulse, surface: surfaces?.patient,
   });
   if (examiner || guides) {
+    // Only the player opts in. Synchronous surfaces and the editor still
+    // require the fully solved, validated examiner skeleton.
+    const ready = streamed && surfaces?.time === progress &&
+      scene.meshes.some(mesh => mesh.tag === 'body' && mesh.geometry.samples);
     const other = buildExaminer(scene, m, side, stepIndex, {
-      progress, pulse, surface: surfaces?.examiner, showBody: examiner,
+      progress, pulse, surface: surfaces?.examiner, showBody: examiner, streamed: ready, guides,
     });
     if (examiner) scene.meshes.push(...other.meshes);
     if (guides) scene.meshes.push(...contactGuides(other));

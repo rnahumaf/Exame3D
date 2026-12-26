@@ -483,11 +483,17 @@ function seatArm(limb, wrist, pole = 0) {
   return { ...limb, shoulder: frames[0], elbow: frames[1], wrist };
 }
 
-export function buildExaminer(patient, m, side, stepIndex, { progress = stepIndex, pulse = m.id === 'tinel' ? tinelPulse(progress) : 0, surface, showBody = true } = {}) {
+export function buildExaminer(patient, m, side, stepIndex, {
+  progress = stepIndex, pulse = m.id === 'tinel' ? tinelPulse(progress) : 0,
+  surface, showBody = true, streamed = false, guides = true,
+} = {}) {
   validateSkeleton(patient, { role: `${m.id}: paciente` });
   const specs = EXAMINER_CONTACTS[m.id]?.[stepIndex];
   if (!specs) throw new PoseValidationError(`Contatos não definidos: ${m.id}, etapa ${stepIndex + 1}`);
   if (!specs.length) return { meshes: [], contacts: [], skeleton: null };
+  const readyBody = streamed && showBody && surface?.();
+  const prepared = streamed && { meshes: readyBody ? [readyBody] : [], contacts: [], skeleton: null };
+  if (prepared && !guides) return prepared;
   const sites = contactSites(patient, side, m.id);
   if (m.id === 'mcmurray') {
     const rules = ANATOMICAL_MODEL.examinerInteractions.mcmurray;
@@ -631,11 +637,14 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
       contact.armDownAxis = [0, -1, 0];
     }
   }
-  const volumes = [...torsoShapes({ root, pelvisFrame, waistFrame }), ...torsoShapes(patient)];
+  const volumes = !prepared && [...torsoShapes({ root, pelvisFrame, waistFrame }), ...torsoShapes(patient)];
   for (const s of [-1, 1]) {
     const contact = hands.find(c => c.side === s);
     const shoulder = point(root, [s * ANATOMY.shoulderWidth / 2, ANATOMY.shoulderHeight, 0]);
     if (contact?.grasp) fitGrasp(contact, shoulder);
+    // Both paths use the same grasp on the current patient, even between
+    // samples. The worker has already solved the limbs for the visible mesh.
+    if (prepared) continue;
     const supported = supportingArm?.side === s;
     const restingShoulder = chain(root, m4.translation(s * ANATOMY.shoulderWidth / 2, ANATOMY.shoulderHeight, 0), m4.rx(-8 * RAD), m4.rz(s * 16 * RAD));
     const restingElbow = chain(restingShoulder, m4.translation(0, -ANATOMY.upperArm, 0), m4.rx(-12 * RAD));
@@ -690,7 +699,7 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
     };
     if (contact) {
       if (thumbHold) Object.assign(limbs[s], thumbHold);
-      if (contact.tap) contact.position = contact.tap.position;
+      contact.position = contactPosition(contact);
       contact.actual = thumbHold ? thumbHold.thumb.tip : point(wrist, contact.pincer?.pivot ?? (contact.fingertip ? fingerTipLocal(contact.side, contact.tap?.curl[1] ?? contact.grip) : [0, -(contact.reach || .065), contact.padding ?? .02]));
       if (m.id === 'hawkins-kennedy' && contact.target === 'oppositeShoulder') contact.actual = sub(contact.actual, scale(contact.normal, FINGER.radii[2]));
       contact.error = length(sub(contact.actual, contact.position));
@@ -701,6 +710,7 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
       }
     }
   }
+  if (prepared) return { ...prepared, contacts };
   if (seated) {
     seated.actual = point(pelvisFrame, seatOffset);
     seated.error = length(sub(seated.actual, seated.position));
@@ -744,13 +754,17 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
   return { skeleton, contacts, meshes: surface ? meshes : meshes.map(mesh => ({ ...mesh, tag: 'examiner', color: '#d0d0d0', alpha: 1 })) };
 }
 
+function contactPosition(contact) {
+  return contact.tap?.position ?? contact.position;
+}
+
 export function contactGuides(examiner) {
   // The striking fingertip already marks the contact when visible.
   return examiner.contacts.filter(c => c.established && !(c.tap && examiner.meshes.length)).map(contact => {
     const fineContact = contact.fingertip || ['hallux', 'forefootGrip', 'interspace', 'thumb', 'median'].includes(contact.target);
     const radius = fineContact ? .0085 : .016;
     return {
-      geometry: 'sphere', matrix: place(m4.identity(), contact.position, [radius, radius, radius]),
+      geometry: 'sphere', matrix: place(m4.identity(), contactPosition(contact), [radius, radius, radius]),
       color: '#387ca8', tag: 'guide', alpha: .85,
     };
   });

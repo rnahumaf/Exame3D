@@ -12,37 +12,64 @@ export function clothClearance(body,patterns) {
   const size=body.positions.length/3;
   const radii=new Float32Array(size),next=new Int32Array(size);
   const bins=new Int32Array(64**3), directions=contactNormals(body,ids);
+  // Tight boxes around occupied cells skip whole rows of skin that
+  // cannot intersect the current sphere. Keep the lists in original order.
+  const bounds=new Float32Array(size*6), heads=new Int32Array(size);
+  const inner=Uint8Array.from({length:size},(_,i)=>body.positions[3*i+1]>-.04 && Math.abs(body.positions[3*i])<.15);
+  const torso=inner.map((v,i)=>v && Math.abs(body.positions[3*i])<.115);
+  const trunk=new Uint8Array(size);
   return ({positions:p,normals:n},other)=>{
     bins.fill(-1);
+    let count=0;
     for(let i=0;i<size;i++) {
       const v=i*3;
-      const key=hash(Math.floor(p[v]/cell),Math.floor(p[v+1]/cell),Math.floor(p[v+2]/cell));
-      next[i]=bins[key];
-      bins[key]=i;
+      const x=p[v],y=p[v+1],z=p[v+2];
+      const key=hash(Math.floor(x/cell),Math.floor(y/cell),Math.floor(z/cell));
+      let id=bins[key];
+      if(id<0) {
+        id=bins[key]=count++;
+        const k=id*6;
+        bounds[k]=bounds[k+3]=x;
+        bounds[k+1]=bounds[k+4]=y;
+        bounds[k+2]=bounds[k+5]=z;
+        heads[id]=-1;
+        trunk[id]=inner[i];
+      } else {
+        const k=id*6;
+        trunk[id]&=inner[i];
+        bounds[k]=Math.min(bounds[k],x);bounds[k+3]=Math.max(bounds[k+3],x);
+        bounds[k+1]=Math.min(bounds[k+1],y);bounds[k+4]=Math.max(bounds[k+4],y);
+        bounds[k+2]=Math.min(bounds[k+2],z);bounds[k+5]=Math.max(bounds[k+5],z);
+      }
+      next[i]=heads[id];
+      heads[id]=i;
     }
-    for(const i of ids) {
+    for(let q=0;q<ids.length;q++) {
+      const i=ids[q];
       const a=3*i;
       let r=cell;
       const x=p[a], y=p[a+1],z=p[a+2],nx=n[a],ny=n[a+1],nz=n[a+2];
       const mx=x/cell+nx,my=y/cell+ny,mz=z/cell+nz;
       const cx=Math.floor(mx),cy=Math.floor(my),cz=Math.floor(mz);
+      const lower=body.positions[a+1]<-.04, central=torso[i];
       for(let u=cx-1;u<=cx+1;u++)for(let v=cy-1;v<=cy+1;v++)for(let w=cz-1;w<=cz+1;w++) {
-        const first=bins[hash(u,v,w)];
-        if(first<0)continue;
-        const du=Math.max(0,Math.abs(mx-u-.5)-.5),dv=Math.max(0,Math.abs(my-v-.5)-.5),dw=Math.max(0,Math.abs(mz-w-.5)-.5);
-        if(du*du+dv*dv+dw*dw>1.0001)continue;
-        for(let j=first;j>=0;j=next[j]) {
+        const id=bins[hash(u,v,w)];
+        if(id<0 || (central && trunk[id]))continue;
+        const k=6*id;
+        const sx=x+r*nx,sy=y+r*ny,sz=z+r*nz;
+        const du=Math.max(0,bounds[k]-sx,sx-bounds[k+3]);
+        const dv=Math.max(0,bounds[k+1]-sy,sy-bounds[k+4]);
+        const dw=Math.max(0,bounds[k+2]-sz,sz-bounds[k+5]);
+        if(du*du+dv*dv+dw*dw>r*r*1.0001)continue;
+        for(let j=heads[id];j>=0;j=next[j]) {
           const b=j*3;
           const dx=p[b]-x,dy=p[b+1]-y,dz=p[b+2]-z;
           const h=dx*nx+dy*ny+dz*nz;
-          if (h<=0 || h>=2*r) continue;
           const d=dx*dx+dy*dy+dz*dz;
-          if (d>=2*r*h || h*h<=.05*d) continue;
+          if (h*h<=.05*d || d>=2*r*h || h>=2*r) continue;
           // Span shallow grooves in the trunk. A nearby opposing limb
           // still limits the available room even on the waistband.
-          const samePanel=body.positions[a+1]>-.04 && body.positions[b+1]>-.04
-            && Math.abs(body.positions[a])<.115 && Math.abs(body.positions[b])<.15;
-          if (!samePanel && (nx*n[b]+ny*n[b+1]+nz*n[b+2]<.32 || body.positions[a+1]<-.04)) r=d/(2*h);
+          if (!(central && inner[j]) && (lower || nx*n[b]+ny*n[b+1]+nz*n[b+2]<.32)) r=d/(2*h);
         }
       }
       radii[i]=r;
@@ -51,13 +78,21 @@ export function clothClearance(body,patterns) {
     // leg. Reserve the space between both bodies before fairing the cloth.
     if(other) {
       bins.fill(-1);
+      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
       for(let i=0;i<other.length;i+=3) {
-        const key=hash(Math.floor(other[i]/cell),Math.floor(other[i+1]/cell),Math.floor(other[i+2]/cell));
+        const x=other[i],y=other[i+1],z=other[i+2];
+        x0=Math.min(x0,x);x1=Math.max(x1,x);
+        y0=Math.min(y0,y);y1=Math.max(y1,y);
+        z0=Math.min(z0,z);z1=Math.max(z1,z);
+        const key=hash(Math.floor(x/cell),Math.floor(y/cell),Math.floor(z/cell));
         next[i/3]=bins[key];
         bins[key]=i;
       }
-      for(const i of ids) {
+      for(let q=0;q<ids.length;q++) {
+        const i=ids[q];
         const a=3*i,x=p[a],y=p[a+1],z=p[a+2];
+        const r=radii[i];
+        if(x+r<x0 || x-r>x1 || y+r<y0 || y-r>y1 || z+r<z0 || z-r>z1)continue;
         const cx=Math.floor(x/cell),cy=Math.floor(y/cell),cz=Math.floor(z/cell);
         let d=cell*cell;
         for(let u=cx-1;u<=cx+1;u++)for(let v=cy-1;v<=cy+1;v++)for(let w=cz-1;w<=cz+1;w++) {
@@ -98,8 +133,12 @@ function contactNormals(body,ids) {
     for(let step=0;step<28;step++) {
       const patch=step<6?ids:dense;
       if(step<6) buffer.set(normals);
-      else for (const i of patch) for(let k=3*i;k<3*i+3;k++)buffer[k]=normals[k];
-      for(const i of patch) {
+      else for(let j=0;j<patch.length;j++) {
+        const a=3*patch[j];
+        buffer[a]=normals[a];buffer[a+1]=normals[a+1];buffer[a+2]=normals[a+2];
+      }
+      for(let j=0;j<patch.length;j++) {
+        const i=patch[j];
         if (space[i]<.013)continue;
         const ring=around[i],a=3*i;
         let x=0,y=0,z=0;
@@ -113,11 +152,12 @@ function contactNormals(body,ids) {
         if (d>1e-5) {normals[a]=x/d;normals[a+1]=y/d;normals[a+2]=z/d;}
       }
     }
-    for (const i of ids) {
+    for(let j=0;j<ids.length;j++) {
+      const i=ids[j];
+      if (space[i]>.012) continue;
       const a=3*i;
       const ring=around[i],x=p[a],y=p[a+1],z=p[a+2];
       let nx=n[a],ny=n[a+1],nz=n[a+2];
-      if (space[i]>.012) continue;
       for(let pass=0;pass<9;pass++) {
         let touched=false;
         for(let k=0;k<ring.length;k+=2) {

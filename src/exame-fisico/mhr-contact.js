@@ -26,18 +26,28 @@ function rotate(p,i,q,r,w) {
 
 export function handContact({base,bones,groups},model,ids) {
   const parts=bones.map(({name})=>name.endsWith('0')?0:1+names.findIndex(n=>name.startsWith(n)));
-  const weights=new Float32Array(base.length/3*5),samples=[],cells=new Set();
+  const weights=new Float32Array(5),samples=[],cells=new Set();
+  const rays=names.map(()=>({indices:[],weights:[]}));
   // One witness per 5.6 mm rest-space cell for articulation. Check all
   // vertices again for residual tissue compression after seating.
   for(let i=0,j=0;i<base.length;i+=3,j+=4) {
+    weights.fill(0);
     for(const group of groups)for(let k=j;k<j+4;k++) {
       const part=parts[group.joints[k]];
-      if(part)weights[5*i/3+part-1]+=group.weights[k];
+      if(part)weights[part-1]+=group.weights[k];
+    }
+    for(let k=0;k<5;k++)if(weights[k]) {
+      rays[k].indices.push(i);
+      rays[k].weights.push(weights[k]);
     }
     const key=Math.floor(180*base[i])+64*Math.floor(180*base[i+1])+4096*Math.floor(180*base[i+2]);
     if(cells.has(key))continue;
     cells.add(key);
     samples.push([i,parts[groups[0].joints[j]]]);
+  }
+  for(const ray of rays) {
+    ray.indices=Uint32Array.from(ray.indices);
+    ray.weights=Float32Array.from(ray.weights);
   }
   const arms=[[],[]];
   for(let i=0;i<ids.length;i++) {
@@ -61,14 +71,13 @@ export function handContact({base,bones,groups},model,ids) {
     const hand=p.subarray(offset,offset+base.length);
     const arm=arms[Number(side==='right')];
     const bend=turns=>{
-      for(let i=0;i<hand.length;i+=3)for(let j=0;j<5;j++) {
-        const w=weights[5*i/3+j];
-        if(w)rotate(hand,i,pivots[j],turns[j],w);
-      }
       // Move the inspection axes with their skin. Rotations use the
       // tangent of the half-angle, so each rigid frame stays orthogonal.
       for(const [j,name] of names.entries()) {
         if(turns[j]===zero)continue;
+        // Shared web vertices still receive rotations in ray order.
+        const {indices,weights}=rays[j];
+        for(let k=0;k<indices.length;k++)rotate(hand,indices[k],pivots[j],turns[j],weights[k]);
         for(const suffix of ['1','2','3','_null']) {
           const joint=joints[name+suffix];
           for(const k of [0,4,8])rotate(joint,k,zero,turns[j],1);

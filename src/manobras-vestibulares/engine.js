@@ -59,6 +59,7 @@ const vertexSource=`
 attribute vec3 aPosition, aNormal, aTint;
 attribute vec3 aNextPosition, aNextNormal;
 uniform float uFraction;
+uniform bool uDepthPass;
 attribute vec4 aDetail;
 uniform mat4 uModel, uVP;
 uniform mat3 uNormal;
@@ -69,8 +70,10 @@ varying vec3 vNormal, vWorld, vTint;
 varying vec4 vDetail;
 void main(){
   vec3 position=mix(aPosition,aNextPosition,uFraction);
-  vec3 normal=mix(aNormal,aNextNormal,uFraction);
   vec4 world = uModel * vec4(position, 1.0);
+  gl_Position = uVP * world;
+  if(uDepthPass)return;
+  vec3 normal=mix(aNormal,aNextNormal,uFraction);
   vWorld = world.xyz;
   vDetail = aDetail.w == 0.0 ? vec4(position, 0.0) : aDetail;
   vTint = aTint;
@@ -79,7 +82,6 @@ void main(){
     vTint = max(aTint, uSkin * vec3(.96, .937, .933));
   }
   vNormal = normalize(uNormal * normal);
-  gl_Position = uVP * world;
   if(uMaterial==3.0) {
     vec3 axis=uCamera*normalize(normal);
     vec2 side=vec2(-axis.y,axis.x)/max(.0001,length(axis.xy));
@@ -200,7 +202,12 @@ export class SceneRenderer {
       pair.token=sample.token;
       return pair;
     }
-    if(cache.end?.token===from.token)[cache.start,cache.end]=[cache.end,cache.start];
+    // Backward scrubbing reuses the old start as the new end. Preserve
+    // it before uploading the missing sample, including exact frame steps.
+    if(cache.start && cache.start.token!==from.token &&
+       (cache.end?.token===from.token || cache.start.token===to.token || (!fraction && !cache.fraction))) {
+      [cache.start,cache.end]=[cache.end,cache.start];
+    }
     cache.start=upload(cache.start,from);
     if(fraction)cache.end=upload(cache.end,to);
     cache.fraction=fraction;
@@ -210,9 +217,9 @@ export class SceneRenderer {
   geometry(type) {
     const gl=this.gl, cached=this.buffers.get(type);
     if(cached){
-      if(type.samples)this.sampleBuffers(cached,type.samples);
-      else if(cached.version!==type.version){
-        for(const key of ['positions','normals']){
+      if(cached.version!==type.version){
+        if(type.samples)this.sampleBuffers(cached,type.samples);
+        else for(const key of ['positions','normals']){
           gl.bindBuffer(gl.ARRAY_BUFFER,cached[key]);
           gl.bufferSubData(gl.ARRAY_BUFFER,0,type[key]);
         }
@@ -279,7 +286,9 @@ export class SceneRenderer {
     if(this.lost)return;
     const gl=this.gl,rect=this.canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,fast?1:2);
     const w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));
-    if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
+    this.viewport=rect;
+    if(this.canvas.width!==w)this.canvas.width=w;
+    if(this.canvas.height!==h)this.canvas.height=h;
     gl.viewport(0,0,w,h);gl.depthMask(true);
     const bg=this.inset?[.95,.965,.946]:[.898,.926,.937];gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);
     const eye=camera.eye(),view=m4.lookAt(eye,camera.target,camera.up);
@@ -292,7 +301,7 @@ export class SceneRenderer {
     const depth = !fast && this.useDepth && bodies.length && this.prepareDepth(w, h);
     if (depth) {
       gl.uniform1i(this.uniforms.uDepthPass, 1);
-      this.drawMeshes(bodies);
+      this.drawDepth(bodies);
       gl.uniform1i(this.uniforms.uDepthPass, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, this.depth.texture);
@@ -301,6 +310,19 @@ export class SceneRenderer {
     }
     gl.uniform1i(this.uniforms.uOcclusion, depth ? 1 : 0);
     this.drawMeshes([...opaque, ...transparent],fast);
+  }
+  // The contact map uses exactly the same projected vertices as the
+  // opaque pass. Hair ribbons are excluded before reaching this pass.
+  drawDepth(bodies) {
+    const {gl,attributes:{p,pNext,n,nNext,tint,detail},uniforms}=this;
+    for(const attribute of [n,nNext,tint,detail])gl.disableVertexAttribArray(attribute);
+    for(const mesh of bodies) {
+      const g=this.geometry(mesh.geometry);
+      this.bindMotion(g,{p,pNext},uniforms.uFraction);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.indices);
+      gl.uniformMatrix4fv(uniforms.uModel,false,mesh.matrix);
+      gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0);
+    }
   }
   drawMeshes(list,fast=false) {
     const gl = this.gl;
@@ -327,7 +349,7 @@ export class SceneRenderer {
       }
       const coarse=fast && g.motion;
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,coarse?g.motion:g.indices);
-      gl.uniformMatrix4fv(this.uniforms.uModel,false,new Float32Array(m.matrix));gl.uniformMatrix3fv(this.uniforms.uNormal,false,new Float32Array(m4.normal(m.matrix)));
+      gl.uniformMatrix4fv(this.uniforms.uModel,false,m.matrix);gl.uniformMatrix3fv(this.uniforms.uNormal,false,m4.normal(m.matrix));
       gl.uniform3fv(this.uniforms.uColor,this.color(m.color));gl.uniform1f(this.uniforms.uAlpha,m.alpha);
       gl.uniform1f(this.uniforms.uShadow, m.shadowBounds ? 2 : m.geometry==='shadow' ? 1 : 0);
       if (m.shadowBounds) gl.uniform4fv(this.uniforms.uShadowBounds, m.shadowBounds);
@@ -354,7 +376,7 @@ export class SceneRenderer {
   }
   project(point) {
     if(!this.vp)return null;
-    const projected=m4.point(this.vp,point),r=this.canvas.getBoundingClientRect();
+    const projected=m4.point(this.vp,point),r=this.viewport;
     return {x:(projected[0]+1)*r.width/2,y:(1-projected[1])*r.height/2,visible:projected[2]>-1&&projected[2]<1};
   }
 }
@@ -370,7 +392,12 @@ export class OrbitCamera {
     const offset=[r*c*Math.sin(this.azimuth),r*Math.sin(this.elevation),r*c*Math.cos(this.azimuth)];
     return v3.add(this.target,this.frame ? m4.direction(this.frame,offset) : offset);
   }
-  zoom(factor) {this.radius=clamp(this.radius*factor,.53,8);this.onChange();}
+  zoom(factor) {
+    const radius=clamp(this.radius*factor,.53,8);
+    if(radius===this.radius)return;
+    this.radius=radius;
+    this.onChange();
+  }
   track(point) {this.target=v3.add(point,this.offset);}
   basis() {
     const back=v3.normalize(v3.sub(this.eye(),this.target));
@@ -409,29 +436,31 @@ export class OrbitCamera {
     [this.azimuth,this.elevation]=angles[name].map(a=>a*RAD);this.onChange();
   }
   bind(canvas) {
-    let lastSingle=null,lastPinch=0;
     // Suppress native middle-click autoscroll only on the viewport.
     canvas.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
     canvas.addEventListener('pointerdown',e=>{
       if(e.button===1)e.preventDefault();
       canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId,[e.clientX,e.clientY]);
-      lastSingle=[e.clientX,e.clientY];lastPinch=0;
     });
     canvas.addEventListener('pointermove',e=>{
-      if(!this.pointers.has(e.pointerId))return;
-      this.pointers.set(e.pointerId,[e.clientX,e.clientY]);
+      const current=this.pointers.get(e.pointerId);
+      if(!current)return;
+      const [x,y]=current,dx=e.clientX-x,dy=e.clientY-y;
+      if(!dx&&!dy)return;
+      current[0]=e.clientX;current[1]=e.clientY;
       if(this.pointers.size===2) {
-        const [a,b]=[...this.pointers.values()],distance=Math.hypot(a[0]-b[0],a[1]-b[1]);
-        if(lastPinch>0&&distance>0)this.zoom(lastPinch/distance);lastPinch=distance;lastSingle=null;
-      } else if(lastSingle) {
-        const dx=e.clientX-lastSingle[0],dy=e.clientY-lastSingle[1];
-        lastSingle=[e.clientX,e.clientY];
+        // Use the actual previous separation even on the first move.
+        const [a,b]=this.pointers.values(),other=a===current?b:a;
+        const before=Math.hypot(x-other[0],y-other[1]);
+        const after=Math.hypot(e.clientX-other[0],e.clientY-other[1]);
+        if(before>0&&after>0)this.zoom(before/after);
+      } else if(this.pointers.size===1) {
         if(e.pointerType==='mouse' && ((e.buttons&4) || e.shiftKey)) this.pan(dx,dy,canvas.clientHeight);
         else this.orbit(-dx*.006,dy*.006);
-      } else lastSingle=[e.clientX,e.clientY];
+      }
     });
-    const release=e=>{this.pointers.delete(e.pointerId);lastSingle=null;lastPinch=0;};
+    const release=e=>this.pointers.delete(e.pointerId);
     canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
     canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoom(Math.exp(clamp(e.deltaY,-200,200)*.001));},{passive:false});
     canvas.addEventListener('keydown',e=>{
@@ -453,7 +482,9 @@ export class SoftwareRenderer {
   color(hex){if(!this.colors.has(hex))this.colors.set(hex,[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)));return this.colors.get(hex);}
   draw(meshes,camera){
     const rect=this.canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5),w=rect.width,h=rect.height,ctx=this.ctx;
-    if(this.canvas.width!==Math.round(w*dpr)||this.canvas.height!==Math.round(h*dpr)){this.canvas.width=Math.round(w*dpr);this.canvas.height=Math.round(h*dpr);}
+    this.viewport=rect;
+    if(this.canvas.width!==Math.round(w*dpr))this.canvas.width=Math.round(w*dpr);
+    if(this.canvas.height!==Math.round(h*dpr))this.canvas.height=Math.round(h*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=this.inset?'#f2f6f0':'#e5ecef';ctx.fillRect(0,0,w,h);
     const eye=camera.eye(),vp=m4.mul(m4.perspective(36*RAD,w/h,.035,50),m4.lookAt(eye,camera.target,camera.up));this.vp=vp;
     const project=pt=>{const n=m4.point(vp,pt);return [(n[0]+1)*w/2,(1-n[1])*h/2,n[2]];};
@@ -539,6 +570,6 @@ export class SoftwareRenderer {
   }
   project(point){
     if(!this.vp)return null;
-    const p=m4.point(this.vp,point),r=this.canvas.getBoundingClientRect();return {x:(p[0]+1)*r.width/2,y:(1-p[1])*r.height/2,visible:p[2]>-1&&p[2]<1};
+    const p=m4.point(this.vp,point),r=this.viewport;return {x:(p[0]+1)*r.width/2,y:(1-p[1])*r.height/2,visible:p[2]>-1&&p[2]<1};
   }
 }

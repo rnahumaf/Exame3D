@@ -1,5 +1,6 @@
 import { TINEL_BEATS, tinelPulse } from './tinel.js';
 import { postureCut } from './runtime.js';
+import { poseCache } from './pose-cache.js';
 
 // Always sample each impact and rebound, including fast playback.
 export const intervalsForSpeed = (speed, id) => id === 'tinel'
@@ -57,32 +58,17 @@ function vectors(part,g) {
   return slot;
 }
 
-export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-worker.js',import.meta.url),{type:'module'})) {
+export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-worker.js',import.meta.url),{type:'module'}),seeks) {
   const assets=new Map(),palettes=new Map();
-  const cache=new Map();
   const smallDevice=globalThis.navigator?.deviceMemory<=4 || globalThis.matchMedia?.('(pointer: coarse)').matches;
-  const budget=(smallDevice?176:256)*1024*1024;
+  const cache=poseCache((smallDevice?192:256)*1024*1024);
   let queue=[],pending,signature,start,display,stopped=false,previous,request,preview;
-  let used=0,capacity=0,idle,settled=false;
+  let idle,settled=false,looking=false,exactTarget;
   const key=(s,reduced)=>[s.id,s.side,s.examiner,reduced,s.variant,s.speed,s.stepSeconds].join('|');
   const tick=(time,n)=>Math.floor(time*n+1e-7);
-  function remember(sample,n) {
+  function remember(sample,n,sequence) {
     const index=tick(sample.time,n);
-    if(index/n!==sample.time || cache.has(index))return;
-    let size=0;
-    for(const {positions,normals,colors} of sample.parts.values()){
-      size+=positions.byteLength+normals.byteLength+(colors?.byteLength??0);
-    }
-    if(size>budget)return;
-    capacity=Math.max(capacity,size);
-    while(used+size>budget) {
-      const oldest=cache.keys().next().value;
-      used-=cache.get(oldest).size;
-      cache.delete(oldest);
-    }
-    sample.size=size;
-    cache.set(index,sample);
-    used+=size;
+    if(index/n===sample.time)cache.add(sequence,index,sample);
   }
   function solve(time,last,background=false) {
     const {id,side,examiner,variant,speed,stepSeconds,reduced,n}=request;
@@ -95,15 +81,24 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
   // A paused viewer can prepare the next exact poses at idle. Never
   // evict a useful sample just to speculate, or replay an editing gesture.
   function prefetch() {
-    if(!settled||stopped||pending||!previous||previous.signature!==signature||!capacity||
-       used+capacity>budget||globalThis.document?.hidden||request.playing||request.scrubbing)return;
-    const {n,end}=request,last=previous.time,index=tick(last,n)+1;
-    if(last>=end||cache.has(index)||last!==tick(last,n)/n)return;
+    if(!settled||stopped||pending||looking||!previous||
+       globalThis.document?.hidden||request.playing||request.scrubbing)return;
+    const {n,end}=request;
+    let last=previous.signature===signature?previous.time:queue.at(-1)?.time;
+    if(last==null)return;
+    let index=tick(last,n)+1;
+    // Hovering another entry can briefly borrow the solver. Resume at
+    // the first missing neighbour without carrying the other pose's inertia.
+    if(previous.signature!==signature){
+      while(index<=end*n&&cache.get(signature,index))last=index++/n;
+    }
+    if(last>=end||!cache.canPrefetch(signature,index)||last!==tick(last,n)/n)return;
     solve(index/n,last,true);
   }
   function fail(error) {
     if(stopped)return;
     stopped=true;
+    seeks?.reset();
     worker.terminate();
     fallback(error);
   }
@@ -130,10 +125,10 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
     }
     const sample={time:job.time,channels,parts:new Map(parts.map(p=>[p.id,p]))};
     previous={time:job.time,signature:job.signature};
-    if(job.signature===signature&&!job.manual)remember(sample,job.n);
+    if(!job.manual&&(job.signature===signature||job.time===0))remember(sample,job.n,job.signature);
     if(job.queue===queue&&!job.background)queue.push(sample);
     if(job.signature===signature&&job.queue!==queue&&!job.background&&!job.manual)preview=sample;
-    if(job.background&&job.queue===queue&&!request.playing&&queue.length>=2){
+    if(job.background&&job.queue===queue&&!request.playing&&!request.scrubbing&&queue.length>=2){
       prefetch();
       return;
     }
@@ -152,32 +147,62 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
   function view(state,end,reduced) {
     const {progress:t,id,side,examiner,speed,playing,stepSeconds=2.4}=state,identity=key(state,reduced);
     const n=intervalsForSpeed(speed,id);
+    const release=request?.scrubbing&&!state.scrubbing&&!playing&&identity===signature;
+    if(release)seeks?.finish();
+    if(playing||state.scrubbing||identity!==signature||t!==exactTarget)exactTarget=undefined;
     request={id,side,examiner,speed,stepSeconds,playing,reduced,n,end,variant:state.variant,scrubbing:state.scrubbing};
     if(identity!==signature){
-      cache.clear();
-      used=capacity=0;
+      seeks?.reset();
+      seeks?.warm?.(request);
+      cache.reserve(0);
       preview=null;
       // Avoid starting a long simulation while browsing the catalogue.
       clearTimeout(idle);
       idle=null;
       settled=false;
     }
-    if(identity!==signature || t<(queue[0]?.time??start) || t>(queue.at(-1)?.time??start)) {
+    if(seeks&&state.scrubbing&&!playing&&identity===signature) {
+      const i=tick(t,n);
+      // A continuous simulation may already have the two adjacent samples.
+      // Only request the optional packet on an actual seek cache miss.
+      if(!cache.get(identity,i)||t!==i/n&&!cache.get(identity,i+1)){
+        const zero=cache.get(identity,0);
+        // A side change keeps the slider position. Prepare the missing
+        // origin for that side without replacing the visible selection.
+        if(!zero&&!pending&&t>0&&seeks.available?.(request))solve(0,0,true);
+        const pair=seeks.read(request,t,i,zero,assets,
+          bytes=>cache.reserve(bytes,identity),()=>{if(request.scrubbing)schedule();});
+        if(pair){
+          if(queue.length||pending?.queue===queue)queue=[];
+          start=t;
+          preview=null;
+          if(pair.length===1)return present(id,pair[0].time,pair[0]);
+          return between(id,t,...pair);
+        }
+      }
+    }
+    // On release, an off-grid target needs its own solved mesh, even when
+    // the interpolated preview has already reached the same timestamp.
+    const exact=release&&tick(t,n)/n!==t;
+    if(exact)exactTarget=t;
+    if(exact || identity!==signature || t<(queue[0]?.time??start) || t>(queue.at(-1)?.time??start)) {
       signature=identity;
       display=null;
       start=t;
       queue=[];
     }
-    if(!queue.length){
-      const i=tick(t,n),a=cache.get(i),b=cache.get(i+1);
+    if(!queue.length&&t!==exactTarget){
+      const i=tick(t,n),a=cache.get(signature,i),b=cache.get(signature,i+1);
       if(a&&(a.time===t||b))queue=b?[a,b]:[a];
     }
+    if(queue[0]?.time===exactTarget)exactTarget=undefined;
     while(queue.length>1 && t>=queue[1].time) queue.shift();
     while(queue.length<(playing?3:2)){
       const tail=queue.at(-1);
       if(tail&&tail.time>=end)break;
       const last=tail?.time??t,index=tick(last,n)+1;
-      if(tail&&cache.has(index)){queue.push(cache.get(index));continue;}
+      const hit=tail&&cache.get(signature,index);
+      if(hit){queue.push(hit);continue;}
       if(tail&&!playing&&!settled){
         idle??=setTimeout(()=>{settled=true;idle=null;schedule();},400);
         break;
@@ -193,10 +218,14 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
       preview=null;
       return present(id,ready.time,ready);
     }
+    if(t===0&&queue[0].time===0&&!playing)seeks?.prepare?.(request,queue[0],assets,
+      bytes=>cache.reserve(bytes,identity),()=>{if(request.scrubbing)schedule();});
     preview=null;
     prefetch();
-    if(display?.time===t)return display.surfaces;
-    let [a,b]=queue;
+    if(display?.time===t&&display.from===queue[0])return display.surfaces;
+    return between(id,t,queue[0],queue[1]);
+  }
+  function between(id,t,a,b) {
     // Switch both the surface and the inspection rig with the posture.
     if(b && postureCut(id,a.time,b.time)) {
       if(postureCut(id,a.time,t))a=b;
@@ -229,8 +258,26 @@ export function poseStream(schedule,fallback,worker=new Worker(new URL('./pose-w
     const surfaces={time:t,advance(){},patient:()=>patient,examiner:()=>examinerBody,
       dress(scene){scene.meshes.push(...clothing);}};
     if(a.channels) surfaces.channels={from:a.channels,to:b?.channels,fraction};
-    display={time:t,surfaces};
+    display={time:t,surfaces,from:a};
     return surfaces;
   }
-  return {view,limit};
+  function prime(state,end,reduced) {
+    if(!stopped&&state.progress===0&&!state.playing)view(state,end,reduced);
+  }
+  // Give a selection priority over idle simulation. A hover only prepares
+  // the initial pose. It never changes what is on screen.
+  function anticipate(state,reduced) {
+    if(stopped||pending||!request||request.playing||request.scrubbing||state.variant)return;
+    const target=key(state,reduced);
+    if(target===signature||cache.get(target,0))return;
+    const {id,side,examiner,speed}=state,n=intervalsForSpeed(speed,id);
+    pending={time:0,signature:target,background:true,n};
+    worker.postMessage({id,side,examiner,progress:0,elapsed:0,
+      pulse:motionPulse(0,id,reduced),room:false,guides:false});
+  }
+  function browsing(active) {
+    looking=active;
+    if(!active)prefetch();
+  }
+  return {view,limit,prime,anticipate,browsing};
 }

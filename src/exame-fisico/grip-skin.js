@@ -9,6 +9,7 @@ const pitch=.019, width=24;
 const cell=x=>Math.floor(x/pitch)+width/2;
 const bucket=(x,y,z)=>x+width*(y+width*z);
 const offsets=[0,-1,1];
+const neighbors=offsets.flatMap(z=>offsets.flatMap(y=>offsets.map(x=>bucket(x,y,z))));
 const distance2=(x,offset)=>offset===0?0:(offset<0?x:pitch-x)**2;
 
 function adjacency({positions,indices}) {
@@ -23,8 +24,10 @@ function adjacency({positions,indices}) {
 export class GripSkin {
   constructor(patient) {
     this.links=adjacency(patient);
-    this.bins=new Int32Array(width**3);
-    this.next=new Int32Array(patient.positions.length/3);
+    this.bins=new Int32Array(width**3+1);
+    this.active=new Uint8Array(width**3);
+    this.keys=new Uint16Array(patient.positions.length/3);
+    this.vertices=new Uint32Array(patient.positions.length/3);
     this.near=[];
   }
 
@@ -32,25 +35,40 @@ export class GripSkin {
     this.patient=patient;
     this.center=center;
     const {positions:p}=patient;
-    const {bins,near,next}=this;
-    bins.fill(-1);
+    const {bins,near,keys,vertices,active}=this;
+    bins.fill(0);
+    active.fill(0);
     near.length=0;
     for(let i=0;i<p.length;i+=3) {
-      const x=cell(p[i]-center[0]),y=cell(p[i+1]-center[1]),z=cell(p[i+2]-center[2]);
-      if(x<0||x>=width||y<0||y>=width||z<0||z>=width) continue;
+      const x=cell(p[i]-center[0]);
+      if(x<0||x>=width)continue;
+      const y=cell(p[i+1]-center[1]);
+      if(y<0||y>=width)continue;
+      const z=cell(p[i+2]-center[2]);
+      if(z<0||z>=width)continue;
       const key=bucket(x,y,z);
-      next[i/3]=bins[key];
-      bins[key]=i;
+      // Mark all cells from which this bucket can be reached. Most points
+      // on the back of the examiner's hand never approach the patient.
+      if(bins[key]++===0)for(const d of neighbors) {
+        const k=key+d;
+        if(k>=0 && k<active.length)active[k]=1;
+      }
+      keys[near.length]=key;
       near.push(i);
     }
+    // Backfill contiguous cells in descending vertex order, retaining
+    // the original tie break at coincident points on the skin.
+    for(let i=1;i<bins.length;i++)bins[i]+=bins[i-1];
+    for(let i=0;i<near.length;i++)vertices[--bins[keys[i]]]=near[i];
   }
 
   // Return a signed distance and leave the outward normal in the scratch
   // fields. Edges matter around the patella and below the heel.
   sample(x,y,z) {
-    const {bins,center,next,patient:{positions:p,normals:n,indices},links}=this;
+    const {bins,center,vertices,patient:{positions:p,normals:n,indices},links}=this;
     const px=x-center[0],py=y-center[1],pz=z-center[2];
     const a=cell(px),b=cell(py),c=cell(pz);
+    if(this.active[bucket(a,b,c)]===0)return Infinity;
     const fx=px-(a-width/2)*pitch,fy=py-(b-width/2)*pitch,fz=pz-(c-width/2)*pitch;
     let best=pitch*pitch,nearest=-1;
     // Native MHR hands can have hundreds of vertices per cell. Start
@@ -63,7 +81,9 @@ export class GripSkin {
         if(yz>=best)continue;
         for(const h of offsets) {
           if(yz+distance2(fx,h)>=best)continue;
-          for(let i=bins[bucket(a+h,b+j,c+k)];i>=0;i=next[i/3]) {
+          const key=bucket(a+h,b+j,c+k);
+          for(let v=bins[key],end=bins[key+1];v<end;v++) {
+            const i=vertices[v];
             const d=(p[i]-x)**2+(p[i+1]-y)**2+(p[i+2]-z)**2;
             if(d<best) {best=d;nearest=i;}
           }

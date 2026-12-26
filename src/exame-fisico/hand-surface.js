@@ -55,7 +55,7 @@ function collar(quads,rims) {
     for(const i of rims) {
       if(patch.has(i))continue;
       const ring=neighbors.get(i);
-      patch.set(i,{i,ring,weight});
+      patch.set(i,{i:3*i,ring:ring.map(j=>3*j),weight});
       for(const j of ring)next.add(j);
     }
     rims=next;
@@ -81,7 +81,10 @@ export function bindHands(model,bytes) {
   const quads=retained.map(i=>map.get(i)),rims=[];
   const rest=new Float32Array(ids.length*3+asset.bind.length*2);
   function copyBody(target,source) {
-    for(let i=0;i<ids.length;i++)for(let k=0;k<3;k++)target[i*3+k]=source[ids[i]*3+k];
+    for(let i=0,j=0;i<ids.length;i++,j+=3) {
+      const v=3*ids[i];
+      target[j]=source[v];target[j+1]=source[v+1];target[j+2]=source[v+2];
+    }
   }
   copyBody(rest,base);
   const hands=['left','right'].map((side,n)=>{
@@ -120,12 +123,16 @@ export function bindHands(model,bytes) {
     constrain?.(ids.length);
     if(rig)for(const hand of hands)asset.placeRig(hand.joints,hand.side,rig);
     for(let pass=0;pass<8;pass++) {
-      for(const {i,ring,weight} of patch)for(let k=0;k<3;k++) {
-        let sum=0;
-        for(const j of ring)sum+=p[3*j+k];
-        tmp[3*i+k]=p[3*i+k]+weight*(sum/ring.length-p[3*i+k]);
+      for(const {i,ring,weight} of patch) {
+        let x=0,y=0,z=0;
+        for(const j of ring){x+=p[j];y+=p[j+1];z+=p[j+2];}
+        tmp[i]=p[i]+weight*(x/ring.length-p[i]);
+        tmp[i+1]=p[i+1]+weight*(y/ring.length-p[i+1]);
+        tmp[i+2]=p[i+2]+weight*(z/ring.length-p[i+2]);
       }
-      for(const {i} of patch)for(let k=0;k<3;k++)p[3*i+k]=tmp[3*i+k];
+      for(const {i} of patch) {
+        p[i]=tmp[i];p[i+1]=tmp[i+1];p[i+2]=tmp[i+2];
+      }
     }
     updateNormals(geometry);
     return geometry;

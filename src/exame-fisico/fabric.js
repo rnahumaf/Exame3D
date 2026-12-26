@@ -6,7 +6,7 @@ export function fabric({positions,quads,mobility,stretch=.8,shear=.35,bend=.15,d
   const count=positions.length/3;
   if (mobility.length!==count || quads.length%4) throw Error('Molde de tecido inválido.');
   const current=positions.slice(), previous=positions.slice(), velocity=new Float32Array(positions.length);
-  const edges=[], neighbors=Array.from({length:count},()=>[]), linked=new Set();
+  const ends=[],edges=[], neighbors=Array.from({length:count},()=>[]), linked=new Set();
   function link(i,j,stiffness) {
     const key=Math.min(i,j)*count+Math.max(i,j);
     if (linked.has(key)) return;
@@ -14,7 +14,10 @@ export function fabric({positions,quads,mobility,stretch=.8,shear=.35,bend=.15,d
     const a=3*i,b=3*j,total=mobility[i]+mobility[j];
     if (!total) return;
     const rest=Math.hypot(positions[a]-positions[b],positions[a+1]-positions[b+1],positions[a+2]-positions[b+2]);
-    if (rest>1e-6) edges.push(a,b,rest,stiffness*mobility[i]/total,stiffness*mobility[j]/total);
+    if (rest>1e-6) {
+      ends.push(a,b);
+      edges.push(rest,stiffness*mobility[i]/total,stiffness*mobility[j]/total);
+    }
   }
   for (let q=0;q<quads.length;q+=4) {
     for (let j=0;j<4;j++) {
@@ -28,15 +31,17 @@ export function fabric({positions,quads,mobility,stretch=.8,shear=.35,bend=.15,d
   // Resist a sharp fold by joining the opposite ends of two adjacent spans.
   // Panel diagonals already have a shear constraint.
   for (const row of neighbors) for (const i of row) for (const j of row) if (i<j) link(i,j,bend);
-  const constraints=Float32Array.from(edges), decay=Math.exp(-STEP*damping);
+  const indices=Uint32Array.from(ends),constraints=Float32Array.from(edges), decay=Math.exp(-STEP*damping);
   function relax(reverse) {
-    for (let n=0;n<constraints.length;n+=5) {
-      const j=reverse?constraints.length-n-5:n, a=constraints[j],b=constraints[j+1];
+    const stride=reverse?-1:1;
+    let j=reverse?constraints.length-3:0;
+    for(let i=reverse?indices.length-2:0;i>=0 && i<indices.length;i+=2*stride,j+=3*stride) {
+      const a=indices[i],b=indices[i+1];
       const x=current[b]-current[a], y=current[b+1]-current[a+1], z=current[b+2]-current[a+2];
       const d=Math.sqrt(x*x+y*y+z*z);
       if (d<1e-8) continue;
-      const strain=1-constraints[j+2]/d;
-      const u=strain*constraints[j+3],v=strain*constraints[j+4];
+      const strain=1-constraints[j]/d;
+      const u=strain*constraints[j+1],v=strain*constraints[j+2];
       current[a]+=u*x;current[a+1]+=u*y;current[a+2]+=u*z;
       current[b]-=v*x;current[b+1]-=v*y;current[b+2]-=v*z;
     }

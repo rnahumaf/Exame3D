@@ -74,6 +74,22 @@ export function handAngles(get,delta,{digits,curl,straight=false}={}) {
   return pose;
 }
 
+// Pack only live influences in glTF group order. Preserve the per-vertex
+// accumulation order, including the web shared by neighbouring digits.
+function skinWeights(groups) {
+  const end=new Uint32Array(groups[0].joints.length/4);
+  const bones=[],weights=[];
+  for(let i=0;i<end.length;i++) {
+    for(const group of groups)for(let k=4*i;k<4*i+4;k++) {
+      if(!group.weights[k])break;
+      bones.push(group.joints[k]);
+      weights.push(group.weights[k]);
+    }
+    end[i]=bones.length;
+  }
+  return {end,bones:Uint16Array.from(bones),weights:Float32Array.from(weights)};
+}
+
 export function handAsset(buffer) {
   const size=new DataView(buffer).getUint32(12,true);
   const gltf=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
@@ -85,6 +101,7 @@ export function handAsset(buffer) {
   }
   const base=read(attributes.POSITION),quads=read(extras.quads);
   const groups=[0,1].map(i=>({joints:read(attributes['JOINTS_'+i]),weights:read(attributes['WEIGHTS_'+i])}));
+  const skin=skinWeights(groups);
   const inverse=read(gltf.skins[0].inverseBindMatrices);
   const bones=gltf.skins[0].joints.map((id,j)=>{
     const {matrix,name}=gltf.nodes[id];
@@ -94,8 +111,21 @@ export function handAsset(buffer) {
   const features=read(extras.features),rows=read(extras.hidden),coeff=read(extras.coefficients);
   const offsets=read(extras.offsets),vertices=read(extras.vertices),moves=read(extras.deltas);
   const input=new Float32Array(6*(bones.length-1)),hidden=new Float32Array(offsets.length-1);
-  const corrected=new Float32Array(base.length);
-  function correct() {
+  const corrections=new WeakMap();
+  const bits=new Uint32Array(input.buffer);
+  // The learned displacement depends only on the Float32 turn features.
+  // Cache it before world transforms and contacts, per actor and hand.
+  function correct(out,side) {
+    let pair=corrections.get(out);
+    if(!pair)corrections.set(out,pair={});
+    let saved=pair[side];
+    if(saved) {
+      let i=0;
+      while(i<bits.length && bits[i]===saved.features[i])i++;
+      if(i===bits.length)return saved.corrected;
+    } else saved=pair[side]={features:new Uint32Array(bits.length),corrected:new Float32Array(base.length)};
+    const {corrected}=saved;
+    saved.features.set(bits);
     hidden.fill(0);
     for(let i=0;i<rows.length;i++)hidden[rows[i]]+=coeff[i]*input[features[i]];
     corrected.set(base);
@@ -109,6 +139,7 @@ export function handAsset(buffer) {
         corrected[i+2]+=amount*moves[3*p+2];
       }
     }
+    return corrected;
   }
   function pose(out,offset,side,{wrist,turns,directions,manual}) {
     const sign=side==='left'?1:-1;
@@ -145,14 +176,12 @@ export function handAsset(buffer) {
       } else joints[name]=chain(joints[parent]??frame,local,turn);
       palette.push(m4.mul(joints[name],inverse));
     }
-    correct();
-    for(let i=0,j=0;i<base.length;i+=3,j+=4) {
+    const corrected=correct(out,side);
+    for(let i=0,j=0,k=0;i<base.length;i+=3,j++) {
       const x=corrected[i],y=corrected[i+1],z=corrected[i+2];
       let a=0,b=0,c=0;
-      for(const group of groups)for(let k=j;k<j+4;k++) {
-        const w=group.weights[k];
-        if(!w)break;
-        const m=palette[group.joints[k]];
+      for(;k<skin.end[j];k++) {
+        const w=skin.weights[k],m=palette[skin.bones[k]];
         a+=w*(x*m[0]+y*m[4]+z*m[8]+m[12]);
         b+=w*(x*m[1]+y*m[5]+z*m[9]+m[13]);
         c+=w*(x*m[2]+y*m[6]+z*m[10]+m[14]);

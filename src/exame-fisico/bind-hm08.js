@@ -211,6 +211,32 @@ function influences([x,y,z], arm, leg, fingers, toes) {
   return Object.entries(weights).sort((a,b) => b[1]-a[1]).slice(0,4);
 }
 
+// Alternate Jacobi buffers so the last pass always writes to the skin.
+// Both buffers must contain identical values on the fixed patch boundary.
+function relaxRings(world,scratch,links,end,strength,steps) {
+  for(let pass=steps;pass>0;pass--) {
+    const src=pass&1?scratch:world, dst=pass&1?world:scratch;
+    for(let j=0,n=0;j<end;n++) {
+      const i=links[j++],valence=links[j++];
+      let x=0,y=0,z=0;
+      // Regular quad rings dominate both the palm and the body.
+      if(valence===4) {
+        const a=links[j++],b=links[j++],c=links[j++],d=links[j++];
+        x=src[a]+src[b]+src[c]+src[d];
+        y=src[a+1]+src[b+1]+src[c+1]+src[d+1];
+        z=src[a+2]+src[b+2]+src[c+2]+src[d+2];
+      } else for(let k=0;k<valence;k++) {
+        const v=links[j++];
+        x+=src[v];y+=src[v+1];z+=src[v+2];
+      }
+      const w=strength[n];
+      dst[i]=lerp(src[i],x/valence,w);
+      dst[i+1]=lerp(src[i+1],y/valence,w);
+      dst[i+2]=lerp(src[i+2],z/valence,w);
+    }
+  }
+}
+
 // Redistribute skin over moving joints along the original four-sided rings.
 // Dampen the high-curvature creases without diffusing over lips or fingernails.
 function buildRelaxation(positions, quads, weights) {
@@ -223,22 +249,10 @@ function buildRelaxation(positions, quads, weights) {
     strength.push(weights[i]);
   }
   const adjacency = Uint32Array.from(links), scratch = new Float32Array(positions.length);
+  const coefficients=Float32Array.from(strength);
   return (world, steps) => {
-    for (let step=0; step<steps; step++) {
-      scratch.set(world);
-      for (let j=0, n=0; j<adjacency.length; n++) {
-        const i=adjacency[j++], valence=adjacency[j++];
-        let x=0,y=0,z=0;
-        for (let k=0; k<valence; k++) {
-          const v = adjacency[j++];
-          x+=scratch[v]; y+=scratch[v+1]; z+=scratch[v+2];
-        }
-        const w=strength[n];
-        world[i]+=w*(x/valence-scratch[i]);
-        world[i+1]+=w*(y/valence-scratch[i+1]);
-        world[i+2]+=w*(z/valence-scratch[i+2]);
-      }
-    }
+    scratch.set(world);
+    relaxRings(world,scratch,adjacency,adjacency.length,coefficients,steps);
   };
 }
 
@@ -340,21 +354,25 @@ function handFolds(model, arm, shaft) {
   const tmp=new Float32Array(p.length);
   // Jacobi passes use only neighbours on the original quad cage. Reuse
   // the same per-vertex coefficient throughout each pass sequence.
-  const weights=new Float32Array(arm.length);
+  const patches=[...Object.values(hands),...Object.values(palms)];
+  const weights=new Float32Array(Math.max(...patches.map(patch=>patch.length)));
+  const links=new Uint32Array(Math.max(...patches.map(patch=>
+    patch.reduce((size,v)=>size+2+v.ring.length,0))));
   function smoothPatch(world,patch,count,coefficient) {
-    for(const v of patch)weights[v.i/3]=coefficient(v);
-    for(let step=0;step<count;step++) {
-      for(const {i,ring} of patch) {
-        const w=weights[i/3];
-        if(!w){tmp[i]=world[i];tmp[i+1]=world[i+1];tmp[i+2]=world[i+2];continue;}
-        let x=0,y=0,z=0;
-        for(const v of ring){x+=world[v];y+=world[v+1];z+=world[v+2];}
-        tmp[i]=lerp(world[i],x/ring.length,w);
-        tmp[i+1]=lerp(world[i+1],y/ring.length,w);
-        tmp[i+2]=lerp(world[i+2],z/ring.length,w);
+    let j=0,n=0;
+    for(const v of patch) {
+      const w=Math.fround(coefficient(v));
+      if(!w)continue;
+      weights[n++]=w;
+      const {i,ring}=v;
+      links[j++]=i;links[j++]=ring.length;
+      tmp[i]=world[i];tmp[i+1]=world[i+1];tmp[i+2]=world[i+2];
+      for(const k of ring) {
+        links[j++]=k;
+        tmp[k]=world[k];tmp[k+1]=world[k+1];tmp[k+2]=world[k+2];
       }
-      for(const {i} of patch) for(let k=0;k<3;k++)world[i+k]=tmp[i+k];
     }
+    relaxRings(world,tmp,links,j,weights,count);
   }
   return (world,limbs,authored,frames)=>{
     for (const s of [-1,1]) {
