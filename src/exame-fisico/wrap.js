@@ -45,7 +45,7 @@ export function wrappedArm({root,maneuverId,progress},limb,{side,role}) {
   if (maneuverId==='hawkins-kennedy' && time>1) time=2-time;
   if (maneuverId==='apley') {
     if (time<1) time=1.5-Math.sin(Math.asin(smooth(time))/3);
-    if (time>2) time=4-time;
+    if (time>2) time=1+Math.abs(3-time);
   }
   const arm=flexArm(root,limb,side,sample(track,time));
   // Use the same anatomical hinge for the seated grip and the editable

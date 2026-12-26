@@ -80,7 +80,7 @@ export function kinematics(p,m,side=-1,oppositePose=null){
   }else if(!legActive&&p.oHF===0&&p.oKnee===0){
    if(m.posture==='supine'){
     const rest=m.id==='faber'?PATIENT_REST.leg.supineFaber:PATIENT_REST.leg.supine;
-    hF=rest.hF;kneeAng=rest.knee;hA=rest.hA;hR=rest.hR;aF=rest.aF;
+    hF=rest.hF;kneeAng=m.id==='lasegue'?0:rest.knee;hA=rest.hA;hR=rest.hR;aF=rest.aF;
    }else if(m.posture==='prone'){
     const rest=m.id==='thompson'?PATIENT_REST.leg.proneHanging:PATIENT_REST.leg.prone;
     hA=rest.hA;aF=rest.aF;
@@ -104,7 +104,7 @@ export function kinematics(p,m,side=-1,oppositePose=null){
  points.malleolusMedial=point(f.ankle,[-side*.045,0,0]);points.malleolusLateral=point(f.ankle,[side*.045,0,0]);
  points.navicular=point(f.ankle,[-side*.04,-.027,.075]);points.fifthBase=point(f.ankle,[side*.045,-.03,.072]);
  points.interspace=point(f.ankle,[(f.footRays[2].head[0]+f.footRays[3].head[0])/2,-.054,(f.footRays[2].head[2]+f.footRays[3].head[2])/2]);
- points.median=point(f.elbow,[0,-.225,.03]);
+ points.median=point(f.elbow,[0,-.245,.024]);
  points.distalShin=point(f.knee,[0,-.29,.044]);
  const skeleton={root,pelvisFrame,waistFrame,trunkLean,limbs,points};
  validateSkeleton(skeleton,{role:`${m.id}: paciente`});
@@ -190,9 +190,14 @@ export function buildScene(p,m,side=-1,{guides=true,guideSupport=true,room=true,
   else if(guideSupport&&stage.support&&points[stage.support])ball(I,points[stage.support],stage.support==='thumb'?[.012,.014,.012]:[.054,.035,.045],C.support,'guide',.68);
   const dir=a=>m4.direction(root,a),point=(frame,p)=>m4.point(frame,p);
   const force=stage.force;
-  if(force==='up'||force==='down')arrow(m.joint==='Quadril'?points.knee:force==='up'?v3.add(points.wrist,[0,.18,0]):points.wrist,[0,force==='up'?1:-1,0],{clearance:m.joint==='Quadril'?.085:.05});
-  if(force==='in')arrow(points.wrist,m4.direction(f.shoulder,[-side,0,0]),{clearance:.05});
-  if(force==='anterior'||force==='posterior'){const d=dir([0,0,force==='anterior'?1:-1]),contact=point(f.knee,[side*.12,-.09,.07]);arrow(v3.add(contact,v3.scale(d,.09)),d,{clearance:.02});ball(I,points.shin,[.024,.018,.018],C.force,'guide');}
+  if(force==='up'||force==='down')arrow(m.joint==='Quadril'?points.knee:force==='up'?v3.add(points.wrist,[0,.18,0]):m.id==='jobe'?point(f.elbow,[0,-.205,0]):points.wrist,[0,force==='up'?1:-1,0],{clearance:m.joint==='Quadril'?.085:.05});
+  if(force==='in')arrow(point(f.elbow,[0,-.205,0]),m4.direction(f.shoulder,[-side,0,0]),{clearance:.05});
+  if(force==='anterior'||force==='posterior'){
+   const d=m4.direction(f.knee,[0,0,force==='anterior'?1:-1]);
+   // Leave the arrow beside the hands, parallel to the tibial plateau.
+   arrow(point(f.knee,[side*.12,-.07,0]),d,{clearance:.02,away:force==='anterior'});
+   ball(I,points.shin,[.024,.018,.018],C.force,'guide');
+  }
   if(force==='compress'||force==='distract')arrow(points.ankle,v3.scale(v3.sub(points.knee,points.ankle),force==='compress'?1:-1),{clearance:.065,away:force==='distract'});
   if(force==='varo'||force==='valgo'){
    const d=force==='varo'?-side:side;
@@ -202,10 +207,10 @@ export function buildScene(p,m,side=-1,{guides=true,guideSupport=true,room=true,
    arrow(m.id==='eichhoff'?points.hand:points.thumb,m4.direction(f.wrist,[-side,0,0]),{length:.09,clearance:m.id==='eichhoff'?.05:.025});
   }
   if(force==='tap')arrow(v3.add(points.median,m4.direction(f.elbow,[0,0,.008])),m4.direction(f.elbow,[0,0,-1]),{length:.075,clearance:.03});
-  if(force==='external')arrow(points.wrist,m4.direction(f.shoulder,[side,0,0]),{length:.12,clearance:.06});
-  if(force==='leg-lift')arrow(points.ankle,[0,1,0],{length:.16,clearance:.075});
+  if(force==='external')arrow(point(f.wrist,[0,.04,0]),m4.direction(f.shoulder,[side,0,0]),{length:.12,clearance:.06});
+  if(force==='leg-lift')arrow(points.distalShin,m4.direction(f.hip,[0,0,1]),{length:.16,clearance:.055,away:true});
   if(force==='ankle-anterior')arrow(points.calcaneus,m4.direction(f.knee,[0,0,1]),{length:.13,clearance:.075});
-  if(force==='wrist-flexion')arrow(points.hand,m4.direction(f.wrist,[0,0,1]),{length:.12,clearance:.05});
+  if(force==='wrist-flexion')arrow(point(f.wrist,[0,-.068,-.023]),m4.direction(f.wrist,[0,0,1]),{length:.12,clearance:.05});
   if(force==='hallux-up')arrow(points.hallux,m4.direction(f.ankle,[0,Math.cos(p.hallux*RAD),-Math.sin(p.hallux*RAD)]),{length:.09,clearance:.04});
   if(force==='calf-squeeze')for(const edge of [-1,1])arrow(point(f.knee,[edge*.06,-.19,0]),m4.direction(f.knee,[-edge,0,0]),{length:.10,clearance:.025});
   if(force==='squeeze'||force==='mulder'){
@@ -236,8 +241,11 @@ export function cameraPreset(m,side=-1,view='auto'){
  if(m.id==='thompson'){target=v3.scale(v3.add(k.points.calf,k.points.ankle),.5);target[1]-=.04;radius=1.5;}
  if(m.id==='windlass'){target=k.points.hallux;radius=.98;azimuth=-side*145;elevation=43;}
  if(m.decisionRule&&m.posture==='standing'){target=[0,.95,0];radius=3.5;elevation=15;}
- if(m.id==='tinel'&&view==='auto'){
-  target=v3.add(k.points.median,[-side*.005,.026,.01]);radius=.53;azimuth=side*100;elevation=38;
+ if(view==='auto'){
+  if(m.id==='jobe'){target=[side*.36,1.36,.24];radius=2.14;azimuth=side*19;elevation=49;}
+  if(m.id==='apley'){target=[side*.1,1.18,.45];radius=2.16;azimuth=side*55;elevation=44;}
+  if(m.id==='compressao-antepe'){radius=1.04;azimuth=side*58;elevation=78;}
+  if(m.id==='tinel'){target=v3.add(k.points.median,[-side*.005,.026,.01]);radius=.53;azimuth=side*100;elevation=38;}
  }
  if(view==='front'){azimuth=0;elevation=m.posture==='standing'?10:65;}
  if(view==='side'){azimuth=side*90;elevation=15;}

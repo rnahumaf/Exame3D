@@ -150,8 +150,10 @@ export function wristFit({positions:p,bones,joints,weights},firstVertex=0) {
       let w=shaft?0:255;
       if(shaft)for(let n=j;n<j+4;n++)if(shaft[joints[n]])w+=weights[n];
       const x=p[i]-s*ANATOMY.shoulderWidth/2;
-      // Leave the first metacarpal and its web to the opposition rig.
-      const weight=ramp(.12,.88,w/255)*(1-ramp(.020,.037,s*x)*ramp(.004,-.024,y));
+      if(!w)continue;
+      // Keep the radial wrist ring continuous in deep flexion. Release
+      // it towards the first metacarpal only beyond the carpal crease.
+      const weight=1-ramp(-.009,-.042,y)*(1-ramp(.12,.88,w/255)*(1-ramp(.020,.037,s*x)));
       if(weight)vertices.push({i,x,y,z:p[i+2],weight});
     }
     patches.push({suffix,vertices});

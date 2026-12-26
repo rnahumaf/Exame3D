@@ -37,6 +37,9 @@ export function contactSites(patient, side, maneuverId) {
     return { ...site(frame, surfacePoint, normal), surface: { frame: chain(frame, m4.translation(...at)), radii } };
   };
   const rotationNormal = unit(m4.direction(f.shoulder, [side, 0, 0]));
+  // Seat the palm on the dorsoradial forearm so the examiner's wrist
+  // clears the patient's thumb throughout the passive arc.
+  const radialSupport = [side * Math.cos(35 * RAD), 0, -Math.sin(35 * RAD)];
   const patientAnterior = unit(m4.direction(root, [0, 0, 1]));
   // The anterior support sits on the patellar dome. Avoid the tibial shaft
   // as the flexed leg turns outwards.
@@ -71,13 +74,15 @@ export function contactSites(patient, side, maneuverId) {
     distalForearm: site(f.elbow, [0, -.205, .034], [0, 0, 1]),
     distalForearmTop: world(add(point(f.elbow, [0, -.205, 0]), [0, .034, 0]), [0, 1, 0]),
     rotationResistance: world(add(point(f.elbow, [0, -.205, 0]), scale(rotationNormal, .034)), rotationNormal),
-    wrist: site(f.wrist, [0, 0, .027], [0, 0, 1]),
+    wrist: maneuverId === 'rotacao-externa-passiva'
+      ? site(f.wrist, add([0, .04, 0], scale(radialSupport, .027)), radialSupport)
+      : site(f.wrist, [0, 0, .027], [0, 0, 1]),
     wristTop: top(f.wrist, [.028, .025, .023]),
     wristLateral: grasp(f.wrist, [0, 0, 0], [.028, .025, .023], [side, 0, 0]),
     hand: site(f.wrist, [0, -.068, .023], [0, 0, 1]),
     handDorsum: site(f.wrist, [0, -.068, -.023], [0, 0, -1]),
     oppositeHand: site(other.wrist, [0, -.068, .023], [0, 0, 1]),
-    median: site(f.elbow, [0, -.225, .034], [0, 0, 1]),
+    median: site(f.elbow, [side * .008, -.253, .03], [0, 0, 1]),
     thumb: world(f.thumb.tip, unit(m4.direction(f.wrist, [side, 0, 0]))),
     pelvis: grasp(root, [0, .008, 0], [.172, .128, .116], [side, 0, .2]),
     oppositePelvis: grasp(root, [0, .008, 0], [.172, .128, .116], [-side * .4, 0, 1]),
@@ -112,7 +117,7 @@ export function contactSites(patient, side, maneuverId) {
     interspace: world(patient.points.interspace, unit(m4.direction(f.ankle, [0, -1, 0]))),
     hallux: world(add(f.footRays[0].toeWorld, scale(toeNormal, .016)), toeNormal),
     calf: site(f.knee, [0, -.2, -.044], [0, 0, -1]),
-    malleolusMedial: site(f.ankle, [-side * .043, .01, -.025], [-side, 0, -1]),
+    malleolusMedial: site(f.ankle, [-side * .021, .005, -.045], [-side, 0, -1]),
     malleolusLateral: site(f.ankle, [side * .043, .01, -.025], [side, 0, -1]),
     navicular: site(f.ankle, [-side * .042, -.027, .075], [-side, 0, 0]),
     fifthBase: site(f.ankle, [side * .045, -.03, .072], [side, 0, 0]),
@@ -224,6 +229,11 @@ function fitGrasp(contact, shoulder) {
       const height = Math.hypot(...radii.map((r, i) => r * local[i]));
       contact.position = point(frame, radii.map((r, i) => r * r * local[i] / height));
     }
+  }
+  // Fitting the grasp replaces the original point on the surface.
+  // Preserve the approach along the newly fitted surface normal.
+  if (contact.surface && contact.engageAt && contact.seating < 1) {
+    contact.position = add(contact.position, scale(contact.normal, .08 * (1 - contact.seating)));
   }
   if (contact.palmDirection) contact.normal = scale(unit(contact.palmDirection), -1);
   if (contact.transition) {
@@ -550,8 +560,6 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
   center[0] += inclination[0]; center[2] += inclination[2];
   center[1] = standingHeight;
   if (stance) center = add([side * stance.x, .815 - ANATOMY.hipHeight * Math.cos(lean), stance.z], inclination);
-  // Follow the leg along the table without bringing the head over the ankle.
-  if (m.id === 'lasegue') center[2] = middle[2] + stance.z;
   if (m.id === 'mcmurray') {
     const enter = clamp(progress / .75, 0, 1), leave = clamp((3 - progress) / .5, 0, 1);
     const smooth = value => value * value * (3 - 2 * value);
@@ -580,7 +588,7 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
     center = sub(shoulder, scale(across, support.side * ANATOMY.shoulderWidth / 2));
     supportingArm = { side: support.side, wrist, elbow, shoulder };
   } else if (shoulderProtocol) {
-    const origin = m.id === 'jobe' ? [side * .60, .85, .61] : [side * .12, .85, .54];
+    const origin = m.id === 'jobe' ? [side * .25, .85, .55] : [side * .12, .85, .54];
     center = add(origin, m4.direction(rotation, [0, ANATOMY.shoulderHeight, 0]));
   }
   // A point on the shared pelvic ellipsoid, with the body lateral to the tested foot.
@@ -727,7 +735,9 @@ export function buildExaminer(patient, m, side, stepIndex, { progress = stepInde
   }
   const target = patient.meshes?.find(mesh => mesh.tag === 'body')?.geometry;
   const effort = (m.steps[stepIndex-1]?.force ? 1-blend : 0) + (m.steps[stepIndex]?.force ? blend : 0);
-  const render = surface && target?.positions
+  // Streamed positions are lazy. Only the contact solver needs the actual
+  // vertices. The viewer already has the two samples in WebGL buffers.
+  const render = surface && target && typeof target === 'object' && 'positions' in target
     ? (...args) => surface(...args, { target, seatArm, effort })
     : surface;
   const meshes = buildScene({ ...NEUTRAL, thumb: .35 }, { ...m, joint: '', bilateral: true }, side, { skeleton, bodyOnly: true, guides: false, room: false, surface: render, seatArm }).meshes;

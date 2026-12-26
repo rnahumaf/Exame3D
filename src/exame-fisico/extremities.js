@@ -205,10 +205,13 @@ export function pinchGrip(side, aperture, finger = 1, blend = 1) {
   // Open the first ray with the hand. The bisection below then solves
   // the remaining travel of the selected pad for the requested gap.
   const opening = smooth(clamp((aperture-.011)/.014,0,1));
-  const opposed = (finger === 1 ? .62 : .63) + .013*opening;
+  // The individual ray lengths require more opposition for pulp-to-pulp
+  // closure. Keep the prescribed 11 mm clinical hold and wider grips.
+  const closing = clamp(1-aperture/.01,0,1);
+  const opposed = (finger === 1 ? .62+.02*closing : .63+.03*closing) + .013*opening;
   const thumb = thumbFrames(m4.identity(), side, opposed).tip;
   // Stay on the closing branch, before the finger can cross the thumb.
-  let low = 0, high = .69;
+  let low = 0, high = .69+.02*closing;
   for (let i = 0; i < 19; i++) {
     const flex = (low + high) / 2;
     const tip = fingerTipLocal(side, flex, finger);
@@ -216,9 +219,11 @@ export function pinchGrip(side, aperture, finger = 1, blend = 1) {
     else high = flex;
   }
   const opposition = lerp(.35, opposed, blend);
-  // Adjacent fingers follow the closing arc, with a small stagger.
+  // In the middle-finger pinch the held thumb sweeps towards the ulnar
+  // edge on deviation. Keep the ring and little fingers progressively
+  // more open, without moving either of the two bearing pads.
   const curl = Array.from({length:4}, (_, i) =>
-    lerp(.25, Math.max(.08, low - Math.abs(i-finger) * .055), blend));
+    lerp(.25, Math.max(.08, low - Math.abs(i-finger) * (finger===1 && i>finger ? .215 : .055)), blend));
   const tip = fingerTipLocal(side, curl[finger], finger);
   const { center } = pinchPads(thumbFrames(m4.identity(), side, opposition).tip, tip);
   const pivot = center.map((v, i) => lerp([0, -.065, .02][i], v, blend));

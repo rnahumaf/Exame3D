@@ -1,6 +1,8 @@
-import { v3 } from '../manobras-vestibulares/math.js';
+import { m4, v3 } from '../manobras-vestibulares/math.js';
 import { bindHands } from './hand-surface.js';
 import { handAngles } from './mhr-hand.js';
+import { patientHandPose } from './upper-limb.js';
+import { handContact } from './mhr-contact.js';
 import { colorSurface } from './surface.js';
 import { patientContact } from './limb-contact.js';
 import { supportSurface, wristFit } from './body-surface.js';
@@ -41,21 +43,46 @@ function motionCage({indices,shadow}) {
 }
 
 const zero=()=>0;
-function control({skeleton,frames,poses},side) {
-  const s=side==='left'?1:-1,limb=skeleton.limbs[s];
-  const wrist=frames[s===1?'wrist.L':'wrist.R'];
-  const {thumb,digits,curl}=limb,grip=poses[s].grip;
+// The inspector stores angles from the contact rig. Add only the change
+// since the solved frame to MHR, whose bind frames and resting angles differ.
+function manualTurns({start,rig},side) {
+  const delta=key=>rig.values[side+'.'+key]-start[side+'.'+key];
+  const turn=key=>[delta(key+'Y'),delta(key+'Z'),delta(key)];
+  const turns={
+    thumb1:[delta('baseY')-delta('opp'),delta('open'),delta('baseX')],
+    thumb2:turn('mcp'),thumb3:turn('ip'),
+  };
+  for(const [i,name] of ['index','middle','ring','pinky'].entries()) {
+    turns[name+'0']=turn('c'+i);
+    for(let j=0;j<3;j++)turns[name+(j+1)]=turn('f'+i+j);
+  }
+  return turns;
+}
+
+function control({skeleton,frames,poses,clinical},side) {
+  const s=side==='left'?1:-1,inspection=skeleton.handInspection;
+  const original=inspection?.limbs?.[s],limb=skeleton.limbs[s];
+  const wrist=limb.palm??frames[s===1?'wrist.L':'wrist.R'];
+  const {thumb,digits,curl}=original??limb;
+  const grip=original?inspection.grips[s]:poses[s].grip;
   // The source rig explicitly distinguishes a flat hand from resting
   // fingers. Bring the naturally abducted MHR thumb into the palm plane.
   const flat=grip===0 && thumb.opposition===0;
   const channels={open:flat?-20:0,baseX:flat?22:0,grip:100*(grip??0),thumb:100*(thumb.opposition??.35)};
   const turns=handAngles(key=>channels[key]??0,zero,{digits,curl,straight:grip===0});
   let directions;
-  if(thumb.opposition>.61 || skeleton.contacts?.some(c=>c.side===s && (c.pincer || c.supportSurface==='thumb'))) {
+  if(thumb.opposition>.61 || skeleton.contacts?.some(c=>c.side===s && c.part==='hand')) {
     directions={thumb1:v3.sub(thumb.base,thumb.saddle),thumb2:v3.sub(thumb.knuckle,thumb.base),
       thumb3:v3.sub(thumb.tip,thumb.knuckle)};
+    if(original)for(const [key,axis] of Object.entries(directions)) {
+      const local=[0,4,8].map(k=>v3.dot(axis,original.wrist.slice(k,k+3)));
+      directions[key]=m4.direction(wrist,local);
+    }
   }
-  return {wrist,turns,directions};
+  if(clinical && (clinical.side===s || clinical.m.bilateral)) {
+    patientHandPose(clinical.m.id,clinical.pose,wrist,turns,directions);
+  }
+  return {wrist,turns,directions,manual:original?manualTurns(inspection,side):null};
 }
 
 // Contact, garment and hair samples refer to the original body vertices.
@@ -77,6 +104,7 @@ export function examHands(model,bytes) {
     detail[i*4+3]=1;
   }
   const motionIndices=motionCage(bind);
+  let patient,fitContact;
   return role=>{
     const examiner=role==='examiner';
     const geometry={...bind.createGeometry(),motionIndices,detail,colors:new Uint8Array(positions.length),version:0};
@@ -86,17 +114,30 @@ export function examHands(model,bytes) {
       state={skeleton,frames,poses};
     }
     function present(mesh,args) {
-      const [,,m,side,,table]=args;
+      const [,pose,m,side,,table,interaction]=args;
+      if(!examiner)state.clinical={m,pose,side};
       if(geometry.colorVersion!==mesh.geometry.colorVersion) {
         colorSurface(material,geometry.colors,examiner,m,side);
         geometry.colorVersion=mesh.geometry.colorVersion;
       }
-      bind.pose(geometry,mesh.geometry,name=>control(state,name),null,()=>{
+      bind.pose(geometry,mesh.geometry,name=>control(state,name),state.skeleton.handInspection?.rig,()=>{
         fitWrists(state.frames,geometry.positions);
-        if(examiner)return;
+        if(examiner) {
+          const key=state.skeleton.handInspection?.key;
+          if(!patient || (!interaction && !key))return;
+          for(const hand of bind.hands) {
+            const sign=hand.side==='left'?1:-1;
+            const contact=(key??state.skeleton).contacts?.find(c=>c.side===sign && c.part==='hand');
+            if(!contact)continue;
+            fitContact??=handContact(bind.asset,model,ids);
+            fitContact(patient,geometry.positions,hand,contact,key,!!interaction);
+          }
+          return;
+        }
         if(table)supportSurface(hands,table,m.posture==='lateral');
         if(m.id==='phalen'||m.id==='phalen-invertido')patientContact(hands,state.skeleton,m.id,side);
       });
+      if(!examiner)patient=geometry;
       geometry.version++;
       return {...mesh,geometry};
     }

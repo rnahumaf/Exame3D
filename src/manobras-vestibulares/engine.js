@@ -57,6 +57,8 @@ function makeGeometry(type, lowDetail=false) {
 }
 const vertexSource=`
 attribute vec3 aPosition, aNormal, aTint;
+attribute vec3 aNextPosition, aNextNormal;
+uniform float uFraction;
 attribute vec4 aDetail;
 uniform mat4 uModel, uVP;
 uniform mat3 uNormal;
@@ -66,24 +68,26 @@ uniform mat3 uCamera;
 varying vec3 vNormal, vWorld, vTint;
 varying vec4 vDetail;
 void main(){
-  vec4 world = uModel * vec4(aPosition, 1.0);
+  vec3 position=mix(aPosition,aNextPosition,uFraction);
+  vec3 normal=mix(aNormal,aNextNormal,uFraction);
+  vec4 world = uModel * vec4(position, 1.0);
   vWorld = world.xyz;
-  vDetail = aDetail.w == 0.0 ? vec4(aPosition, 0.0) : aDetail;
+  vDetail = aDetail.w == 0.0 ? vec4(position, 0.0) : aDetail;
   vTint = aTint;
   // Replace the low-resolution brow tint only on the detailed surface.
   if (aDetail.w == 1.0 && aDetail.y > .753 && aDetail.y < .79 && aDetail.z > .047 && abs(aDetail.x) < .061) {
     vTint = max(aTint, uSkin * vec3(.96, .937, .933));
   }
-  vNormal = normalize(uNormal * aNormal);
+  vNormal = normalize(uNormal * normal);
   gl_Position = uVP * world;
   if(uMaterial==3.0) {
-    vec3 axis=uCamera*normalize(aNormal);
+    vec3 axis=uCamera*normalize(normal);
     vec2 side=vec2(-axis.y,axis.x)/max(.0001,length(axis.xy));
     float t=aDetail.y;
     vec2 projection=vec2(length(vec3(uVP[0].x,uVP[1].x,uVP[2].x)),length(vec3(uVP[0].y,uVP[1].y,uVP[2].y)));
     float radius=max(.00055,1.06*gl_Position.w/(uHeight*projection.y));
     gl_Position.xy+=side*projection*radius*(1.-.92*t*t)*aDetail.x;
-    vNormal=normalize(aPosition-uScalp);
+    vNormal=normalize(position-uScalp);
     float spec=dot(axis,normalize(vec3(-.33,.46,.83)));
     vDetail.w=pow(max(0.,1.-spec*spec),14.);
   }
@@ -106,6 +110,7 @@ uniform vec4 uShadowBounds;
 varying vec3 vNormal, vWorld, vTint;
 varying vec4 vDetail;
 ${bodyShading}
+#define EXAM_LIGHT
 ${skinShading}
 void main(){
  if(uDepthPass){
@@ -128,12 +133,12 @@ void main(){
    else if(uMaterial<3.5) {
      float key=max(0.,dot(oriented,normalize(vec3(-.48,.72,.46))));
      float tone=(.52+.91*vDetail.z)*(.78+.22*smoothstep(.04,.65,vDetail.y));
-     vec3 glint=vec3(.15,.131,.116)*vDetail.w*(.15+.85*key)*(.36+vDetail.z);
+     vec3 glint=vec3(.119,.109,.098)*vDetail.w*(.15+.85*key)*(.36+vDetail.z);
      gl_FragColor=vec4(uColor*tone*(.63+.69*key)+glint,1.);
      return;
    } else {
      float key=max(0.,dot(oriented,normalize(vec3(-.48,.72,.46))));
-     float cloth=.66+.43*key+.09*oriented.y+.031*grainAt(floor(vDetail.xyz*1200.));
+     float cloth=.59+.43*key+.09*oriented.y+.021*grainAt(floor(vDetail.xyz*1200.));
      rgb=uColor*vTint*cloth*(gl_FrontFacing?1.:.71);
    }
    gl_FragColor=vec4(rgb*occlusion(n),uAlpha);
@@ -163,10 +168,11 @@ export class SceneRenderer {
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);this.program=program;gl.useProgram(program);
-    const uniforms = ['uModel','uVP','uNormal','uColor','uAlpha','uShadow','uSpecular','uEye','uSkin',
+    const uniforms = ['uModel','uVP','uNormal','uColor','uAlpha','uShadow','uSpecular','uEye','uSkin','uFraction',
       'uMaterial','uCamera','uScalp','uHeight','uOcclusion','uScreen','uDepthMap','uDepthPass','uShadowBounds'];
     this.uniforms = Object.fromEntries(uniforms.map(name => [name, gl.getUniformLocation(program, name)]));
     this.attributes={p:gl.getAttribLocation(program,'aPosition'),n:gl.getAttribLocation(program,'aNormal'),
+      pNext:gl.getAttribLocation(program,'aNextPosition'),nNext:gl.getAttribLocation(program,'aNextNormal'),
       tint:gl.getAttribLocation(program,'aTint'),detail:gl.getAttribLocation(program,'aDetail')};
     this.depth = null;
     this.useDepth = !this.inset && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision > 0;
@@ -174,17 +180,45 @@ export class SceneRenderer {
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   }
+  // Each new interval starts on the previous end sample. Reuse those
+  // buffers and upload only the new endpoint, even with two render passes.
+  sampleBuffers(cache,{from,to,fraction}) {
+    const gl=this.gl;
+    function upload(pair,sample) {
+      if(pair?.token===sample.token)return pair;
+      pair??={};
+      for(const key of ['positions','normals']) {
+        if(pair[key]) {
+          gl.bindBuffer(gl.ARRAY_BUFFER,pair[key]);
+          gl.bufferSubData(gl.ARRAY_BUFFER,0,sample[key]);
+        } else {
+          pair[key]=gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER,pair[key]);
+          gl.bufferData(gl.ARRAY_BUFFER,sample[key],gl.DYNAMIC_DRAW);
+        }
+      }
+      pair.token=sample.token;
+      return pair;
+    }
+    if(cache.end?.token===from.token)[cache.start,cache.end]=[cache.end,cache.start];
+    cache.start=upload(cache.start,from);
+    if(fraction)cache.end=upload(cache.end,to);
+    cache.fraction=fraction;
+    cache.positions=cache.start.positions;
+    cache.normals=cache.start.normals;
+  }
   geometry(type) {
     const gl=this.gl, cached=this.buffers.get(type);
     if(cached){
-      if(cached.version!==type.version){
+      if(type.samples)this.sampleBuffers(cached,type.samples);
+      else if(cached.version!==type.version){
         for(const key of ['positions','normals']){
           gl.bindBuffer(gl.ARRAY_BUFFER,cached[key]);
           gl.bufferSubData(gl.ARRAY_BUFFER,0,type[key]);
         }
         cached.version=type.version;
       }
-      if(cached.colorVersion!==type.colorVersion){
+      if(cached.colors && cached.colorVersion!==type.colorVersion){
         gl.bindBuffer(gl.ARRAY_BUFFER,cached.colors);
         gl.bufferSubData(gl.ARRAY_BUFFER,0,type.colors);
         cached.colorVersion=type.colorVersion;
@@ -193,8 +227,9 @@ export class SceneRenderer {
     }
     const dynamic=typeof type==='object',data=dynamic?type:makeGeometry(type);
     const o={count:data.indices.length,version:data.version,colorVersion:data.colorVersion};
+    if(data.samples)this.sampleBuffers(o,data.samples);
     for(const key of ['positions','normals','indices','colors','detail']){
-      if(!data[key])continue;
+      if(o[key]||!data[key])continue;
       const target=key==='indices'?gl.ELEMENT_ARRAY_BUFFER:gl.ARRAY_BUFFER,b=gl.createBuffer();
       gl.bindBuffer(target,b);gl.bufferData(target,data[key],dynamic&&key!=='indices'&&key!=='detail'?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);o[key]=b;
     }
@@ -246,7 +281,7 @@ export class SceneRenderer {
     const w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     gl.viewport(0,0,w,h);gl.depthMask(true);
-    const bg=this.inset?[.95,.965,.946]:[.93,.951,.939];gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);
+    const bg=this.inset?[.95,.965,.946]:[.898,.926,.937];gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);
     const eye=camera.eye(),view=m4.lookAt(eye,camera.target,camera.up);
     const vp=m4.mul(m4.perspective(36*RAD,w/h,.035,50),view);this.vp=vp;this.eye=eye;
     gl.uniform1f(this.uniforms.uHeight,h);
@@ -275,8 +310,7 @@ export class SceneRenderer {
       const g=this.geometry(m.geometry);
       gl.uniform1f(this.uniforms.uMaterial,m.material??0);
       if(m.center)gl.uniform3fv(this.uniforms.uScalp,m.center);
-      gl.bindBuffer(gl.ARRAY_BUFFER,g.positions);gl.enableVertexAttribArray(this.attributes.p);gl.vertexAttribPointer(this.attributes.p,3,gl.FLOAT,false,0,0);
-      gl.bindBuffer(gl.ARRAY_BUFFER,g.normals);gl.enableVertexAttribArray(this.attributes.n);gl.vertexAttribPointer(this.attributes.n,3,gl.FLOAT,false,0,0);
+      this.bindMotion(g,this.attributes,this.uniforms.uFraction);
       if(g.colors){
         gl.bindBuffer(gl.ARRAY_BUFFER,g.colors);gl.enableVertexAttribArray(this.attributes.tint);gl.vertexAttribPointer(this.attributes.tint,3,gl.UNSIGNED_BYTE,true,0,0);
       }else{
@@ -301,6 +335,22 @@ export class SceneRenderer {
       gl.drawElements(gl.TRIANGLES,coarse?g.motionCount:g.count,gl.UNSIGNED_SHORT,0);
     }
     gl.depthMask(true);
+  }
+  bindMotion(g,{p,n,pNext,nNext},fraction) {
+    const gl=this.gl;
+    function bind(attribute,buffer) {
+      if(!buffer){gl.disableVertexAttribArray(attribute);return;}
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.enableVertexAttribArray(attribute);
+      gl.vertexAttribPointer(attribute,3,gl.FLOAT,false,0,0);
+    }
+    gl.uniform1f(fraction,g.fraction||0);
+    bind(p,g.positions);
+    bind(pNext,g.fraction && g.end.positions);
+    if(n!=null) {
+      bind(n,g.normals);
+      bind(nNext,g.fraction && g.end.normals);
+    }
   }
   project(point) {
     if(!this.vp)return null;
@@ -404,7 +454,7 @@ export class SoftwareRenderer {
   draw(meshes,camera){
     const rect=this.canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5),w=rect.width,h=rect.height,ctx=this.ctx;
     if(this.canvas.width!==Math.round(w*dpr)||this.canvas.height!==Math.round(h*dpr)){this.canvas.width=Math.round(w*dpr);this.canvas.height=Math.round(h*dpr);}
-    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=this.inset?'#f2f6f0':'#edf3ef';ctx.fillRect(0,0,w,h);
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=this.inset?'#f2f6f0':'#e5ecef';ctx.fillRect(0,0,w,h);
     const eye=camera.eye(),vp=m4.mul(m4.perspective(36*RAD,w/h,.035,50),m4.lookAt(eye,camera.target,camera.up));this.vp=vp;
     const project=pt=>{const n=m4.point(vp,pt);return [(n[0]+1)*w/2,(1-n[1])*h/2,n[2]];};
     const light=v3.normalize([-2.2,4.8,3.2]),triangles=[];
@@ -423,12 +473,13 @@ export class SoftwareRenderer {
       if(!this.cache.has(shape))this.cache.set(shape,typeof shape==='object'?shape:makeGeometry(shape,true));
       const geometry=this.cache.get(shape),points=[],world=[],normalMatrix=m4.normal(mesh.matrix),normals=[];
       const indices=geometry.motionIndices??geometry.indices;
+      const {positions,normals:directions}=geometry;
       for(const vertex of indices){
         if (points[vertex]) continue;
         const i = vertex * 3;
-        const pt=m4.point(mesh.matrix,[geometry.positions[i],geometry.positions[i+1],geometry.positions[i+2]]);
+        const pt=m4.point(mesh.matrix,[positions[i],positions[i+1],positions[i+2]]);
         world[vertex]=pt;points[vertex]=project(pt);
-        const n=[geometry.normals[i],geometry.normals[i+1],geometry.normals[i+2]];
+        const n=[directions[i],directions[i+1],directions[i+2]];
         normals[vertex]=v3.normalize([0,1,2].map(j=>normalMatrix[j]*n[0]+normalMatrix[j+3]*n[1]+normalMatrix[j+6]*n[2]));
       }
       const base=this.color(mesh.color);

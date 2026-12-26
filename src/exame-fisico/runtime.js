@@ -14,6 +14,15 @@ export const catalog = [...byId.values()].map(m => ({
   examiner: !!EXAMINER_CONTACTS[m.id]?.some(contacts => contacts.length), sides: m.protocol || m.bilateral ? [] : ['D', 'E'],
 }));
 
+// A separate clinical task (e.g. weight bearing after Ottawa palpation)
+// begins a new shot. Never blend vertices or carry inertia across it.
+export function postureCut(id, fromTime, toTime) {
+  const m = byId.get(id);
+  if (!m || m.protocol) return false;
+  const at = t => m.steps[Math.ceil(t - 1e-8)]?.posture ?? m.posture;
+  return at(fromTime) !== at(toTime);
+}
+
 export function frameAt({ id, progress = 0, side = -1, guides = true, room = true,
   examiner = true, pulse = id === 'tinel' ? tinelPulse(progress) : 0, elapsed = 0 }, surfaces) {
   const source = byId.get(id);
@@ -36,7 +45,8 @@ export function frameAt({ id, progress = 0, side = -1, guides = true, room = tru
   }
   const posture = source.steps[stepIndex].posture;
   const m = posture ? { ...source, posture } : source;
-  const scene = buildScene(sample(m, progress), m, side, {
+  const time = postureCut(id, Math.floor(progress), progress) ? stepIndex : progress;
+  const scene = buildScene(sample(m, time), m, side, {
     guides, guideSupport: false, room, stepIndex, pulse, surface: surfaces?.patient,
   });
   if (examiner || guides) {

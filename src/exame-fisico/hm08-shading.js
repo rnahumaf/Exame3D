@@ -109,12 +109,24 @@ vec3 skinLight(vec3 p,vec3 n,vec3 color) {
 #endif
   float grain=detail*tissue(p*1490.);
   vec3 base=complexion(color,p,grain,detail);
+#ifdef EXAM_LIGHT
+  vec3 L=normalize(vec3(-.78,.68,.67));
+#else
   vec3 L=normalize(vec3(-.52,.75,.77));
+#endif
   float wrap=clamp((dot(n,L)+.33)/1.33,0.,1.);
+#ifdef EXAM_LIGHT
+  float diffuse=.461+.09*n.y+.492*wrap+.105*max(0.,n.z);
+#else
   float diffuse=.50275+.115*n.y+.525*wrap+.061*max(0.,n.z);
+#endif
   float edge=pow(1.-abs(n.z),3.);
   float reflection=max(0.,dot(n,normalize(L+vec3(0.,0.,1.))));
+#ifdef EXAM_LIGHT
+  float gloss=.033*pow(reflection,24.)+.013*pow(reflection,74.);
+#else
   float gloss=.046*pow(reflection,24.)+.018*pow(reflection,74.);
+#endif
   vec3 lit=base*diffuse+vec3(.049,.059,.074)*edge;
   return lit*(1.+recess)+vec3(1.,.94,.89)*gloss*(1.14+grain);
 }

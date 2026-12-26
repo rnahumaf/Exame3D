@@ -28,9 +28,10 @@ export class ContactField {
     this.filled = [];
   }
 
-  project({ positions, indices }, center, normal) {
+  project({ positions, indices }, center, normal, maxHeight = .14) {
     this.center = center;
     this.normal = normal;
+    this.maxHeight = maxHeight;
     const axis = Math.abs(normal[0]) < .8 ? [1, 0, 0] : [0, 1, 0];
     const u = this.u = v3.normalize(v3.cross(axis, normal));
     const v = this.v = v3.cross(normal, u);
@@ -75,7 +76,7 @@ export class ContactField {
       const s = dx*faces[i+3] + dy*faces[i+4], t = dx*faces[i+5] + dy*faces[i+6];
       if (s < 0 || t < 0 || s+t > 1) continue;
       const height = p[a+2]*(1-s-t) + s*p[faces[i+1]+2] + t*p[faces[i+2]+2];
-      if (height <= .14 && height > top) top = height;
+      if (height <= this.maxHeight && height > top) top = height;
     }
     return top - h;
   }
@@ -88,7 +89,7 @@ export class ContactField {
     reverse.project({ positions: world, indices: triangles }, center, v3.scale(n, -1));
     let depth = -Infinity;
     for (const i of this.near) {
-      if (p[i+2] > .14) continue;
+      if (p[i+2] > this.maxHeight) continue;
       depth = Math.max(depth, reverse.depth(patient[i], patient[i+1], patient[i+2]));
     }
     for (let i = 0; i < edges.length; i += 2) {
@@ -103,7 +104,7 @@ export class ContactField {
         const f = this.faces[row*cells+col];
         for (let j = 0; j < f.length; j += 7) {
           const id = f[j], z0 = p[id+2], z1 = p[f[j+1]+2], z2 = p[f[j+2]+2];
-          if (z0 > .14 || Math.max(z0, z1, z2) - Math.min(h, h+eh) <= depth) continue;
+          if (z0 > this.maxHeight || Math.max(z0, z1, z2) - Math.min(h, h+eh) <= depth) continue;
           const rx = px-p[id], ry = py-p[id+1];
           const s = rx*f[j+3]+ry*f[j+4], t = rx*f[j+5]+ry*f[j+6];
           const ds = ex*f[j+3]+ey*f[j+4], dt = ex*f[j+5]+ey*f[j+6];

@@ -7,6 +7,9 @@ const strikeCurl = .38;
 // Six equal beats in the 2.4 s step. Prepare on the first beat, then
 // alternate impact and rebound. The last step marker shows the contact.
 export function tinelPulse(progress, reduced = false) {
+  // Release the last contact once. Keep the hand lifted while the
+  // examiner asks about symptoms, including in reduced motion.
+  if (progress > 1) return 1 - 2 * Math.min(1, (progress - 1) * (reduced ? 3 : 2 * TINEL_BEATS));
   if (reduced) return 2 * Math.min(1, progress * 3) - 1;
   const beat = Math.max(1.5, progress * TINEL_BEATS);
   return 1 - 4 * Math.abs(beat - Math.round(beat));

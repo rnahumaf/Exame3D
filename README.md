@@ -2,6 +2,8 @@
 
 Motor local para montar posições de exame físico e gerar malhas para a web. O pacote roda com Node.js 20 ou mais recente, sem dependências de execução. Inclui 32 avaliações musculoesqueléticas, a manobra de Epley para o canal posterior direito e o teste de Dix–Hallpike nos dois lados.
 
+A [matriz de revisão das 34 avaliações](REVISAO-CLINICA.md) reúne fontes, apoios, movimentos, testes e limites de cada demonstração. A reprodução abrevia os tempos de observação. Nas manobras de resistência ou estresse, acompanhe a direção da força pelas guias. A animação não mede força nem prevê a resposta de um paciente.
+
 ## Inspecionar o manequim
 
 No checkout local, execute `npm start` ou `npm run dev`. O estúdio abre uma janela em [127.0.0.1:4319](http://127.0.0.1:4319/) e reutiliza a sessão ativa. Para iniciar só o servidor, use `npm start -- --no-open`. Ctrl+C encerra o servidor.
@@ -31,9 +33,9 @@ Arraste um anel na cena ou ajuste os campos **X**, **Y** e **Z** no topo como em
 
 ### Superfície e contatos do estúdio
 
-A base [hm08.glb](src/exame-fisico/hm08.glb) conserva os 13.378 quadriláteros da superfície corporal do MakeHuman. [bind-hm08.js](src/exame-fisico/bind-hm08.js) ajusta a malha ao esqueleto depois de uma subdivisão Catmull–Clark. Em **Pose livre** e no visualizador web, [hand-surface.js](src/exame-fisico/hand-surface.js) une as mãos aos antebraços. A superfície final tem 58.936 vértices e 58.934 quadriláteros. As edições de pose no estúdio são locais.
+A base [hm08.glb](src/exame-fisico/hm08.glb) conserva os 13.378 quadriláteros da superfície corporal do MakeHuman. [bind-hm08.js](src/exame-fisico/bind-hm08.js) ajusta a malha ao esqueleto depois de uma subdivisão Catmull–Clark. Em **Pose livre**, **Manobras** e no visualizador web, [hand-surface.js](src/exame-fisico/hand-surface.js) une as mãos aos antebraços. A superfície final tem 58.936 vértices e 58.934 quadriláteros. As edições de pose no estúdio são locais.
 
-As mãos de **Pose livre** usam o [Momentum Human Rig v1.2.2](https://github.com/facebookresearch/MHR/releases/tag/v1.2.2), a base pública usada pelo [Humanoit](https://github.com/azakhary/humanoit/blob/main/public/body/NOTICE.txt). [mhr-hand.glb](src/exame-fisico/mhr-hand.glb) contém a mão esquerda em alta resolução, com esqueleto, pesos e correções de forma. O estúdio espelha essa mão para a direita. [mhr-hand.js](src/exame-fisico/mhr-hand.js) adapta as [curvas de movimento do Humanoit](https://github.com/azakhary/humanoit/blob/main/src/extremities/angles.js) e acrescenta pivôs para controlar separadamente os metacarpos do indicador, do médio e do anular.
+As mãos usam o [Momentum Human Rig v1.2.2](https://github.com/facebookresearch/MHR/releases/tag/v1.2.2), a base pública usada pelo [Humanoit](https://github.com/azakhary/humanoit/blob/main/public/body/NOTICE.txt). [mhr-hand.glb](src/exame-fisico/mhr-hand.glb) contém a mão esquerda em alta resolução, com esqueleto, pesos e correções de forma. O estúdio espelha essa mão para a direita. [mhr-hand.js](src/exame-fisico/mhr-hand.js) adapta as [curvas de movimento do Humanoit](https://github.com/azakhary/humanoit/blob/main/src/extremities/angles.js) e acrescenta pivôs para controlar separadamente os metacarpos do indicador, do médio e do anular.
 
 **Roupa** veste a superfície inteira. A camiseta e a calça têm malhas próprias. **Cabelo** ativa fios de comprimentos diferentes com raízes presas aos triângulos da cabeça. Mova o ombro ou incline o pescoço e solte o controle para observar como o tecido e os fios se acomodam. **Pele** aplica textura e luz direcional e permite voltar à superfície cinza. Cada opção funciona de forma independente.
 
@@ -43,7 +45,7 @@ A base já acompanha o projeto. Para reconstruí-la a partir da revisão indicad
 
 As faixas de [articulation.js](src/exame-fisico/articulation.js) continuam na validação das poses de partida. Os ajustes manuais do estúdio podem ultrapassá-las. Foram escolhidas com apoio das [tabelas de goniometria de Norkin e White](https://fadavispt.mhmedical.com/content.aspx?bookid=1964&sectionid=147190212), dos [dados de mobilidade do CDC](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html) e da [revisão sobre movimentos da coluna](https://pmc.ncbi.nlm.nih.gov/articles/PMC4528505/). A geometria, o esqueleto e os controles disponíveis também restringem as faixas. Esses valores não estabelecem limites clínicos individuais.
 
-O estúdio testa o trajeto em etapas e refina a posição onde detectou o primeiro contato. **Pose livre** usa os triângulos da pele subdividida. Em **Manobras**, o cálculo entre corpos e no próprio corpo usa a malha de movimento com 13.378 quadriláteros. A roupa, os tênis e os fios de cabelo ficam fora desse cálculo. Contatos breves ou dobras pequenas podem passar entre as amostras. O estúdio não calcula equilíbrio.
+O estúdio testa o trajeto em etapas e refina a posição onde detectou o primeiro contato. Em **Manobras**, o motor calcula os apoios sobre a superfície HM08 e ajusta os dedos MHR à pele visível. A inspeção manual testa o movimento sobre a pele com as mãos integradas. A roupa, os tênis e os fios de cabelo ficam fora desse cálculo. Contatos breves ou dobras pequenas podem passar entre as amostras. O estúdio não calcula equilíbrio.
 
 ## Gerar uma pose
 

@@ -110,7 +110,7 @@ export function handAsset(buffer) {
       }
     }
   }
-  function pose(out,offset,side,{wrist,turns,directions},rig) {
+  function pose(out,offset,side,{wrist,turns,directions,manual}) {
     const sign=side==='left'?1:-1;
     const frame=m4.mul(wrist,m4.scale(sign,1,1));
     const joints={},palette=[];
@@ -125,7 +125,8 @@ export function handAsset(buffer) {
         const [x,y,z]=[0,4,8].map(k=>v3.dot(dir,parentFrame.slice(k,k+3)));
         angles=[angles[0],-Math.atan2(z,Math.hypot(x,y))/RAD,Math.atan2(y,x)/RAD];
       }
-      const turn=rotation(angles);
+      const solved=rotation(angles);
+      const turn=manual?.[name]?m4.mul(solved,rotation(manual[name])):solved;
       if(j)input.set([turn[0]-1,turn[1],turn[2],turn[4],turn[5]-1,turn[6]],6*(j-1));
       // MHR has a separate metacarpal on the little finger. Carry the
       // other three rays about the same row for the studio's CMC controls.
@@ -138,6 +139,7 @@ export function handAsset(buffer) {
         const shaft=v3.sub(origin(matrix),pivot);
         end.splice(12,3,...[0,4,8].map(k=>v3.dot(shaft,matrix.slice(k,k+3))));
         joints[meta]=chain(joints.wrist,start,rotation(turns[meta]));
+        if(manual)joints[meta]=m4.mul(joints[meta],rotation(manual[meta]));
         local=m4.mul(end,turn);
         joints[name]=m4.mul(joints[meta],local);
       } else joints[name]=chain(joints[parent]??frame,local,turn);
@@ -159,10 +161,21 @@ export function handAsset(buffer) {
       out[offset+i+1]=b;
       out[offset+i+2]=c;
     }
-    if(!rig)return;
-    const first=rig.palms[side].first;
+    return joints;
+  }
+  function placeRig(joints,side,rig) {
+    const sign=side==='left'?1:-1;
+    const {first,arm}=rig.palms[side];
+    // The free-pose studio keeps a list. Maneuver inspection indexes
+    // nodes by id and shares the wrist and palm points with the arm.
+    const indexed=!Array.isArray(rig.nodes);
+    if(indexed) {
+      const line=rig.paths[arm],shift=v3.sub(origin(joints.wrist),line[3]);
+      for(const point of line.slice(3))for(let k=0;k<3;k++)point[k]+=shift[k];
+    }
     function place(id,m) {
-      const node=rig.nodes.find(n=>n.id===side+'.'+id);
+      const key=side+'.'+id;
+      const node=indexed?rig.nodes[key]:rig.nodes.find(n=>n.id===key);
       node.p=origin(m);
       node.axes=[8,0,4].map(k=>v3.scale(m.slice(k,k+3),sign));
       return node.p;
@@ -174,5 +187,5 @@ export function handAsset(buffer) {
       rig.paths[first+i]=[...line,origin(joints[name+'_null'])];
     }
   }
-  return {bind:skinCoordinates(base,bones,groups[0].joints),quads,pose};
+  return {bind:skinCoordinates(base,bones,groups[0].joints),quads,pose,placeRig,base,bones,groups};
 }

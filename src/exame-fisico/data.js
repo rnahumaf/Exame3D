@@ -10,6 +10,9 @@ export const SOURCES = {
  nobleTechnique: ['Patient Examination Videos · Compressão de Noble', 'https://examinationvideos.com/video-nobles-compression-test/'],
  iliotibial: ['StatPearls · Síndrome do trato iliotibial', 'https://www.ncbi.nlm.nih.gov/books/NBK542185/'],
  knee: ['Cleveland Clinic · Testes de gaveta do joelho', 'https://my.clevelandclinic.org/health/diagnostics/anterior-drawer-test'],
+ kneeExam: ['AAFP · Avaliação inicial do joelho (2018)', 'https://www.aafp.org/afp/2018/1101/p576'],
+ mcmurray: ['Protocolo de McMurray com varo e valgo · Tabela 1', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4941016/'],
+ distraction: ['StatPearls · Compressão e distração de Apley', 'https://www.ncbi.nlm.nih.gov/books/NBK470549/'],
  collateral: ['Cleveland Clinic · Estresse em valgo e varo', 'https://my.clevelandclinic.org/health/diagnostics/25145-valgus-and-varus-stress-tests'],
  apley: ['Testes meniscais e achados cirúrgicos (2011)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4799353/'],
  meniscus: ['Blyth et al. · Acurácia dos testes meniscais (2015)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4780912/'],
@@ -68,11 +71,13 @@ const FOCUS = {
  cozen: ['Tendão extensor comum', 'Extensor radial curto do carpo']
 };
 const make = (id,joint,title,pt,en,target,positive,pitfall,refs,posture,steps,extra={}) => ({id,joint,title,pt,en,target,positive,pitfall,refs,posture,steps,focus:FOCUS[id],...extra});
+const figureFour={hF:61,hA:3,hR:25,knee:116,tibR:-25,aF:-20};
+const thessalyStance={shF:55,shA:12,elbow:18,pron:-15,hF:10,knee:20,aF:-10,pelvisDrop:.01,oHF:25,oKnee:70};
 const flexedKnee={hF:37.8488,knee:90,aF:37.8488};
 const wristPose={shF:26,shA:12,elbow:90,pron:-10};
 const thumbUpWristPose={...wristPose,shF:30,pron:-90};
-const approachingHands={shF:39,shP:19,shA:32,shR:-65,elbow:101,pron:-138};
-const bilateralPose={shF:35.03,shP:16.78,shA:14.85,shR:-66.96,elbow:113.64,pron:-152};
+const approachingHands={shF:39,shP:19,shA:44,shR:-65,elbow:101,pron:-138};
+const bilateralPose={shF:35.03,shP:16.78,shA:16.7,shR:-66.96,elbow:113.64,pron:-152};
 // At 90° elbow flexion, the rig's unrotated forearm points up. Measure
 // Hawkins rotation from the horizontal, keeping the humerus stationary.
 const hawkinsStart={shF:95.3,shA:0,shP:22.8,shR:0,elbow:90,pron:-35,wFlex:-23,wDev:10,grip:.35};
@@ -90,9 +95,9 @@ export const MANEUVERS = [
  ['Resisted external rotation test','Infraspinatus strength test'],
  'Força dos rotadores externos: infraespinal e redondo menor.', 'Fraqueza ou dor durante o esforço, comparadas ao outro lado.',
  'Não é o teste de Patte (braço abduzido), nem o external rotation lag sign (incapacidade de sustentar a posição).', ['shoulder'],'standing',[
- {...step('Preparar a resistência','Posicione o braço do paciente ao lado do tronco, com o cotovelo a 90°. Coloque a mão na face lateral do antebraço distal, opondo-se à rotação externa desde o início.',{shF:0,shA:10,elbow:90,pron:-90},'in'),caption:'Com o braço junto ao tronco e o cotovelo a 90°, resista pela face lateral do antebraço, perto do punho.'},
- {...step('Rodar contra resistência','Peça rotação externa contra sua mão, sem que o paciente afaste o cotovelo do corpo. Mantenha a resistência durante o movimento.',{shF:0,shA:10,elbow:90,pron:-90,shR:20},'in'),caption:'Peça ao paciente que rode o ombro para fora contra sua mão, sem afastar o cotovelo do corpo.'},
- step('Sustentar e comparar','Mantenha a oposição à rotação externa no antebraço distal. Compare força e dor com o outro lado.',{shF:0,shA:10,elbow:90,pron:-90,shR:20},'in')]),
+ {...step('Preparar a resistência','Posicione o braço do paciente ao lado do tronco, com o cotovelo a 90°. Coloque a mão na face lateral do antebraço distal, opondo-se à rotação externa desde o início.',{shF:0,shA:0,elbow:90,pron:-90},'in'),caption:'Com o braço junto ao tronco e o cotovelo a 90°, resista pela face lateral do antebraço, perto do punho.'},
+ {...step('Rodar contra resistência','Peça rotação externa contra sua mão, sem que o paciente afaste o cotovelo do corpo. Mantenha a resistência durante o movimento.',{shF:0,shA:0,elbow:90,pron:-90,shR:20},'in'),caption:'Peça ao paciente que rode o ombro para fora contra sua mão, sem afastar o cotovelo do corpo.'},
+ step('Sustentar e comparar','Mantenha a oposição à rotação externa no antebraço distal. Compare força e dor com o outro lado.',{shF:0,shA:0,elbow:90,pron:-90,shR:20},'in')]),
  make('jobe','Ombro','Jobe · lata vazia',
  ['Teste de Jobe','Teste da lata vazia','Teste da caneca vazia','Teste do supraespinal','Teste do supraespinhoso'],
  ['Jobe test','Empty can test','Supraspinatus test'],
@@ -114,10 +119,11 @@ export const MANEUVERS = [
  ['FABER test','Patrick test','Figure-four test','Flexion abduction external rotation test'],
  'Dor e amplitude do quadril; a localização da dor orienta a interpretação.',
  'Dor inguinal sugere origem no quadril; dor posterior pode envolver a região sacroilíaca. Compare a amplitude.',
- 'Evite rotação da pelve. A localização da dor importa mais que simplesmente chamar o teste de positivo.', ['hip'],'supine',[
+ 'Na preparação, o examinador sustenta o retropé. Antes de baixar o joelho, confira o apoio do tornozelo sobre a coxa oposta e estabilize a pelve. Pergunte onde o paciente sente dor.', ['hip'],'supine',[
  step('Flexionar','Em decúbito dorsal, flexione o quadril e o joelho do lado testado.',{hF:65,knee:90}),
- step('Formar o quatro','Abduza e rode externamente o quadril, apoiando o tornozelo acima do joelho oposto.',{hF:65.2,hA:-9.2,hR:18.32,knee:116,tibR:-25,aF:-20}),
- {...step('Estabilizar e abaixar','Estabilize a hemipelve oposta. Mantenha o tornozelo sobre a coxa contralateral e conduza o joelho suavemente para baixo, aumentando a rotação externa sem forçar.',{hF:47.07,hA:22.5,hR:45,knee:116,tibR:-25,aF:-20},'down','pelvis'),caption:'Fixe a pelve oposta. Com o tornozelo na coxa contralateral, abaixe o joelho suavemente, sem forçar.'}]),
+ step('Formar o quatro','Abduza e rode externamente o quadril, apoiando o tornozelo acima do joelho oposto.',figureFour),
+ step('Estabilizar a pelve','Mantenha o tornozelo apoiado na coxa oposta. Estabilize a hemipelve contralateral com uma mão e apoie a outra no joelho testado.',figureFour,'','pelvis'),
+ {...step('Abaixar o joelho','Com a hemipelve oposta estável, mantenha o tornozelo sobre a coxa contralateral e conduza o joelho suavemente para baixo, aumentando a rotação externa sem forçar.',{hF:45.9,hA:23.5,hR:45,knee:116,tibR:-25,aF:-20},'down','pelvis'),caption:'Fixe a pelve oposta. Com o tornozelo na coxa contralateral, abaixe o joelho suavemente, sem forçar.'}]),
  make('fadir','Quadril','FADIR · impacto anterior',
  ['Teste FADIR','Teste de impacto anterior do quadril','Flexão, adução e rotação interna'],
  ['FADIR test','FADDIR test','Anterior hip impingement test','Flexion adduction internal rotation test'],
@@ -146,17 +152,18 @@ export const MANEUVERS = [
  ['Teste de Apley','Teste de compressão de Apley','Teste de compressão e distração de Apley'],
  ['Apley test','Apley grind test','Apley compression test','Apley distraction test'],
  'Provocação de dor meniscal por compressão e rotação.', 'Dor na interlinha com compressão/rotação sugere origem meniscal.',
- 'Apley é o teste do joelho; Epley é vestibular. Dor à distração pode envolver estruturas capsuloligamentares; nenhum resultado isolado fecha o diagnóstico.', ['apley','meniscus'],'prone',[
+ 'Observe as setas no retropé. Na compressão, a força se dirige ao joelho. Na distração, afasta-se dele. Dor à distração pode envolver a cápsula ou os ligamentos. Interprete em conjunto com o exame.', ['apley','distraction','meniscus'],'prone',[
  {...step('Flexionar a 90°','Com o paciente em decúbito ventral, flexione o joelho a 90°. Fixe a coxa com seu joelho e segure o retropé com as duas mãos.',{knee:90},'','thigh'),caption:'Com o paciente de bruços, flexione o joelho a 90°. Fixe a coxa com seu joelho e segure o retropé com as duas mãos.'},
  step('Comprimir e rodar','Comprima o pé no sentido do joelho e rode a tíbia suavemente para um lado.',{knee:90,tibR:20},'compress','thigh'),
  step('Rodar no outro sentido','Mantenha a compressão axial e inverta a rotação.',{knee:90,tibR:-20},'compress','thigh'),
- step('Comparar com distração','Tracione a perna para afastar as superfícies articulares e repita a rotação.',{knee:90,tibR:20},'distract','thigh')]),
+ step('Comparar com distração','Suspenda a compressão. Tracione a perna ao longo da tíbia e rode para fora.',{knee:90,tibR:20},'distract','thigh'),
+ step('Inverter sob distração','Mantenha a tração e rode para dentro. Compare os sintomas com os da fase de compressão.',{knee:90,tibR:-20},'distract','thigh')]),
  ...['anterior','posterior'].map(direction=>make('gaveta-'+direction,'Joelho','Gaveta '+direction,
  ['Teste da gaveta '+direction,'Sinal da gaveta '+direction],
  [direction==='anterior'?'Anterior drawer test':'Posterior drawer test'],
  direction==='anterior'?'Integridade do ligamento cruzado anterior (LCA).':'Integridade do ligamento cruzado posterior (LCP).',
  'Translação aumentada ou parada final amolecida, comparadas ao joelho contralateral.',
- direction==='anterior'?'Confira antes se a tíbia já está posteriorizada: reduzir esse recuo pode parecer uma gaveta anterior.':'Observe o posicionamento inicial da tíbia e a presença de queda posterior (posterior sag).', ['knee'],'supine',[
+ direction==='anterior'?'Confira antes se a tíbia já está posteriorizada. Reduzir esse recuo pode parecer uma gaveta anterior.':'Observe o posicionamento inicial da tíbia e a presença de queda posterior (posterior sag).', ['knee','kneeExam'],'supine',[
  step('Posicionar','Flexione o joelho a 90°, apoie o pé na maca e mantenha os isquiotibiais relaxados.',flexedKnee),
  {...step('Fixar o pé','Sente-se na borda da maca do lado testado, estabilizando o pé sob a região glútea. Mantenha a outra perna do paciente livre e envolva a tíbia proximal com ambas as mãos.',flexedKnee,'','ankle'),caption:'Sente-se na borda da maca, fixe o pé sob o glúteo e envolva a tíbia proximal com as duas mãos.'},
  step(direction==='anterior'?'Puxar a tíbia':'Empurrar a tíbia',direction==='anterior'?'Puxe a tíbia proximal anteriormente em relação ao fêmur; avalie translação e parada final.':'Empurre a tíbia proximal posteriormente em relação ao fêmur; avalie translação e parada final.',flexedKnee,direction,'ankle')],{forceOnly:true})),
@@ -167,14 +174,15 @@ export const MANEUVERS = [
  'Abertura em extensão sugere comprometimento além do colateral isolado. Não confunda dor com frouxidão.', ['collateral'],'supine',[
  step('Flexionar discretamente','Sustente o membro e flexione o joelho em cerca de 20–30°.',{hF:15,knee:30,hA:8}),
  {...step('Aplicar '+stress,stress==='varo'?'Apoie a face medial do joelho e leve a perna distal medialmente, abrindo o compartimento lateral.':'Fique ao lado do membro testado, com os braços baixos e o tronco discretamente voltado para o tronco do paciente. Apoie uma mão na face lateral do joelho. Com a outra, segure o pé do mesmo membro por cima, junto à face medial do tornozelo, e conduza a perna distal lateralmente.',{hF:15,knee:30,hA:8},stress),caption:stress==='valgo'?'Apoie a face lateral do joelho. Segure o pé por cima, junto ao maléolo medial, e leve a perna para fora.':undefined},
- step('Comparar em extensão','Repita com o joelho estendido e compare com o outro lado.',{hA:8},stress)],{forceOnly:true})),
+ step('Estender sem estresse','Alivie a pressão lateral. Sustente o membro enquanto estende o joelho.',{hA:8}),
+ step('Comparar em extensão','Com o joelho estendido, reaplique o estresse em '+stress+' e compare com o outro lado.',{hA:8},stress)],{forceOnly:true})),
  make('tinel','Punho','Tinel · nervo mediano',
  ['Sinal de Tinel','Teste de Tinel','Sinal de Hoffmann–Tinel','Percussão do nervo mediano'],
  ['Tinel sign','Tinel test','Hoffmann–Tinel sign','Median nerve percussion test'],
  'Irritabilidade do nervo mediano no túnel do carpo.', 'Parestesia ou choque irradiado para o território do mediano.',
  'Dor local à percussão, sem irradiação, não equivale ao sinal de Tinel.', ['wrist'],'standing',[
  step('Expor a face palmar','Apoie o antebraço e deixe a face palmar do punho voltada para cima.',wristPose),
- step('Percutir','Com a ponta do dedo médio, dê toques rápidos e leves sobre o nervo mediano na entrada do túnel do carpo.',wristPose,'tap','wrist'),
+ step('Percutir','Com a ponta do dedo médio, dê toques rápidos e leves sobre o nervo mediano na prega distal do punho.',wristPose,'tap','wrist'),
  step('Localizar o sintoma','Pergunte se o choque ou formigamento alcança polegar, indicador, médio ou metade radial do anular.',wristPose)]),
  make('phalen','Punho','Phalen',
  ['Teste de Phalen','Teste de flexão do punho'],
@@ -188,15 +196,15 @@ export const MANEUVERS = [
  ['Reverse Phalen test','Wormser test','Prayer test','Wrist extension test'],
  'Provocação de sintomas do mediano por extensão sustentada.', 'Parestesia no território do nervo mediano.',
  'Interrompa a manutenção ao reproduzir os sintomas.', ['wrist'],'standing',[
- step('Aproximar as mãos','Peça ao paciente que aproxime as mãos à frente do corpo.',{...approachingHands,wFlex:-60}),
- {...step('Estender e unir as palmas','Peça ao paciente que una as palmas e abaixe os punhos até obter extensão confortável, com os dedos para cima.',{...bilateralPose,wDev:12,wFlex:-70},'','',60),caption:'Peça ao paciente que una as palmas, dedos para cima, e abaixe os punhos até o limite confortável.'}],{bilateral:true}),
+ step('Aproximar as mãos','Peça ao paciente que aproxime as mãos à frente do corpo.',{...approachingHands,shF:58,shA:51,wFlex:-59}),
+ {...step('Estender e unir as palmas','Peça ao paciente que una as palmas e abaixe os punhos até obter extensão confortável, com os dedos para cima.',{...bilateralPose,wDev:12,wFlex:-67},'','',60),caption:'Peça ao paciente que una as palmas, dedos para cima, e abaixe os punhos até o limite confortável.'}],{bilateral:true}),
  make('finkelstein','Punho','Finkelstein · De Quervain',
  ['Teste de Finkelstein','Manobra de Finkelstein'],
  ['Finkelstein test','Finkelstein maneuver'],
  'Provocação de dor no primeiro compartimento extensor.', 'Dor focal sobre o estiloide radial e os tendões do primeiro compartimento.',
  'Segure o polegar por fora, sem prendê-lo sob os outros dedos. O polegar preso dentro da mão fechada caracteriza Eichhoff.', ['dq'],'standing',[
  step('Apoiar o antebraço','Sustente o antebraço do paciente com uma mão e peça que relaxe o punho e os dedos.',thumbUpWristPose,'','forearm'),
- step('Segurar o polegar','Segure o polegar sem encerrá-lo dentro do punho fechado.',thumbUpWristPose,'','thumb'),
+ step('Segurar o polegar','Segure o polegar por fora, sem fechar os outros dedos sobre ele. Aplique uma tração leve.',thumbUpWristPose,'','thumb'),
  step('Desviar ulnarmente','Conduza suavemente a mão em desvio ulnar, mantendo o controle do polegar.',{...thumbUpWristPose,wDev:25},'ulnar','thumb')]),
  make('eichhoff','Punho','Eichhoff · De Quervain',
  ['Teste de Eichhoff','Manobra de Eichhoff'],
@@ -217,7 +225,7 @@ export const MANEUVERS = [
  ['Teste de Mulder','Sinal de Mulder','Clique de Mulder'],
  ['Mulder test','Mulder sign','Mulder click test'],
  'Provocação de sintomas no espaço intermetatarsal.', 'Clique palpável associado à dor ou parestesia habitual.',
- 'Associe a compressão transversal à pressão plantar no espaço sintomático, frequentemente o terceiro. Ausência de clique não exclui neuroma.', ['morton','foot'],'supine',[
+ 'Mantenha a compressão transversal enquanto aplica pressão no espaço sintomático, frequentemente o terceiro. A seta mostra a direção da pressão. O modelo não reproduz o clique. A ausência de clique não exclui neuroma.', ['morton','foot'],'supine',[
  {...step('Posicionar as mãos','Envolva as cabeças metatarsais com uma mão e posicione a outra sobre o espaço intermetatarsal na face plantar, sem comprimir ainda.'),caption:'Envolva as cabeças metatarsais. Apoie a outra mão no espaço entre elas, na planta do pé, sem comprimir.'},
  step('Comprimir o antepé','Comprima transversalmente as cabeças metatarsais.',{squeeze:1},'squeeze'),
  {...step('Pressionar o espaço','Com a outra mão, pressione plantarmente o espaço intermetatarsal em direção dorsal e procure clique com sintomas.',{squeeze:1},'mulder'),caption:'Com a outra mão, pressione o espaço da planta em direção ao dorso. Procure um clique com sintomas.'}]),
@@ -229,7 +237,7 @@ export const MANEUVERS = [
  'A dor pode limitar a participação; estabilize a escápula e compare movimento ativo com passivo. A perda global de amplitude orienta a avaliação de capsulite adesiva.', ['capsulitis'],'standing',[
  step('Posicionar','Mantenha o braço junto ao tronco e o cotovelo flexionado a 90°.',{shF:0,shA:0,elbow:90,pron:-90}),
  step('Pedir movimento ativo','Peça ao paciente que leve a mão para fora sem afastar o cotovelo.',{shF:0,shA:0,elbow:90,pron:-90,shR:35}),
- step('Retornar e relaxar','Retorne à posição neutra, apoie o cotovelo e o punho e peça ao paciente que relaxe.',{shF:0,shA:0,elbow:90,pron:-90},'','elbow'),
+ step('Retornar e relaxar','Retorne à posição neutra, apoie o cotovelo e o antebraço junto ao punho e peça ao paciente que relaxe.',{shF:0,shA:0,elbow:90,pron:-90},'','elbow'),
  {...step('Comparar passivamente','Rode o ombro para fora de modo passivo até o limite confortável; compare com o movimento ativo e com o lado oposto.',{shF:0,shA:0,elbow:90,pron:-90,shR:35},'external','elbow'),caption:'Rode o ombro para fora até o limite confortável. Compare com o movimento ativo e com o outro lado.'}]),
  make('rotacao-interna-quadril','Quadril','Rotação interna passiva do quadril',
  ['Avaliação da rotação interna do quadril','Amplitude de rotação interna do quadril'],
@@ -254,12 +262,12 @@ export const MANEUVERS = [
  ['McMurray test','McMurray circumduction test'],
  'Provocação de sintomas meniscais durante rotação tibial e extensão do joelho.',
  'Dor na interlinha acompanhada de ressalto ou clique palpável durante a manobra.',
- 'Palpe a interlinha e interprete o resultado com história e outros achados. A recomendação da AAOS se aplica à lesão meniscal aguda isolada.', ['meniscusCpg'],'supine',[
+ 'Nesta variante, uma parte da mão aplica o contrapoio e as polpas digitais palpam a interlinha oposta. A malha aproxima a posição dos dedos. Interprete com a história e os outros achados. A diretriz da AAOS trata de lesão meniscal aguda isolada.', ['meniscusCpg','mcmurray'],'supine',[
  step('Palpar a interlinha','Com o paciente em decúbito dorsal, localize a interlinha sintomática e flexione quadril e joelho.',{hF:90,knee:130},'','knee'),
- step('Rodar externamente','Sustente o calcanhar e rode a tíbia para fora.',{hF:90,knee:130,tibR:20},'','ankle'),
- step('Estender com valgo','Estenda o joelho gradualmente e abaixe a coxa, mantendo a rotação externa e aplicando leve valgo.',{hF:15,knee:30,tibR:20},'valgo','knee'),
- step('Retornar e inverter','Flexione novamente e rode a tíbia para dentro.',{hF:90,knee:130,tibR:-20},'','ankle'),
- step('Estender com varo','Estenda o joelho e abaixe a coxa sob leve varo; observe dor ou ressalto na interlinha.',{hF:15,knee:30,tibR:-20},'varo','knee')]),
+ step('Rodar externamente','Segure o calcanhar e rode a tíbia para fora. Envolva o joelho, com os dedos de um lado da interlinha e o polegar do outro.',{hF:90,knee:130,tibR:20},'','ankle'),
+ step('Estender com valgo','Palpe a interlinha medial. Apoie a face lateral do joelho para aplicar leve valgo ao estender, mantendo a rotação externa.',{hF:15,knee:30,tibR:20},'valgo','knee'),
+ step('Retornar e inverter','Desfaça o valgo, flexione o joelho novamente e inverta a rotação da tíbia para dentro.',{hF:90,knee:130,tibR:-20},'','ankle'),
+ step('Estender com varo','Palpe a interlinha lateral. Apoie a face medial do joelho para aplicar leve varo ao estender, mantendo a rotação interna.',{hF:15,knee:30,tibR:-20},'varo','knee')]),
  make('thessaly','Joelho','Thessaly',
  ['Teste de Thessaly','Teste meniscal em apoio unipodal'],
  ['Thessaly test','Weight-bearing meniscal test'],
@@ -267,9 +275,14 @@ export const MANEUVERS = [
  'Dor na interlinha ou sensação de travamento ao girar nos dois sentidos.',
  'Ofereça apoio para equilíbrio e interrompa se houver dor intensa ou instabilidade. A diretriz da AAOS trata de lesão meniscal aguda isolada; associe história e palpação da interlinha.', ['meniscusCpg','thessaly'],'standing',[
  step('Apoiar em uma perna','Segure as mãos do paciente para equilíbrio. Peça que apoie o peso no membro examinado e erga o outro pé.',{shF:55,shA:12,elbow:18,pron:-15,hF:8,knee:8,aF:-1,oHF:25,oKnee:70},'','hands'),
- step('Flexionar a 20°','Peça ao paciente que mantenha o pé apoiado e flexione o joelho testado a aproximadamente 20°.',{shF:55,shA:12,elbow:18,pron:-15,hF:10,knee:20,aF:-10,pelvisDrop:.01,oHF:25,oKnee:70},'','hands'),
- {...step('Girar para um lado','Peça ao paciente que gire lentamente o corpo e o joelho em um sentido, com o joelho semifletido e o pé plantado.',{shF:55,shA:12,elbow:18,pron:-15,hF:10,knee:20,aF:-10,pelvisDrop:.01,oHF:25,oKnee:70,bodyTurn:17,tibR:-17},'','hands'),caption:'Peça ao paciente que gire devagar o corpo e o joelho, com o pé fixo no chão e o joelho semifletido.'},
- {...step('Girar para o outro','Peça ao paciente que volte pela posição neutra e gire no sentido oposto. Na prática, solicite três ciclos controlados.',{shF:55,shA:12,elbow:18,pron:-15,hF:10,knee:20,aF:-10,pelvisDrop:.01,oHF:25,oKnee:70,bodyTurn:-17,tibR:17},'','hands'),caption:'Peça que volte ao centro e gire para o outro lado. Solicite três ciclos controlados.'}],{bothArms:true,grounded:true,positionLabel:'Em pé · apoio unipodal'}),
+ step('Flexionar a 20°','Peça ao paciente que mantenha o pé apoiado e flexione o joelho testado a aproximadamente 20°.',thessalyStance,'','hands'),
+ ...[1,2,3].flatMap(cycle=>[
+  step('Girar para um lado · '+cycle+'/3','Peça ao paciente que gire lentamente o corpo e o joelho para um lado, com o joelho semifletido e o pé fixo no chão.',{...thessalyStance,bodyTurn:17,tibR:-17},'','hands'),
+  step('Girar para o outro · '+cycle+'/3','Peça que passe pelo centro e gire no sentido oposto. Mantenha as duas mãos como apoio.',{...thessalyStance,bodyTurn:-17,tibR:17},'','hands'),
+ ]),
+ step('Voltar ao centro','Após o terceiro ciclo, peça que volte ao centro. Mantenha o apoio e pergunte se houve dor ou travamento.',thessalyStance,'','hands')],{
+  bothArms:true,grounded:true,positionLabel:'Em pé · apoio unipodal',
+  execution:'Segure as mãos do paciente para dar apoio. Peça que ele se equilibre sobre a perna examinada e flexione o joelho a cerca de 20°. Com o pé fixo no chão, peça que gire o corpo e o joelho lentamente de um lado para o outro, três vezes. Ao voltar ao centro, pergunte se houve dor ou travamento.'}),
  make('agachamento','Joelho','Agachamento · dor femoropatelar',
  ['Agachamento para dor anterior do joelho','Teste funcional de agachamento'],
  ['Squat test for patellofemoral pain','Functional squat test'],
@@ -284,8 +297,8 @@ export const MANEUVERS = [
  ['Windlass test','Great toe dorsiflexion test'],
  'Reprodução de dor na inserção plantar medial do calcâneo ao tensionar a fáscia.',
  'Dor plantar habitual no calcanhar com a extensão passiva do hálux.',
- 'Associe história de dor nos primeiros passos e palpação plantar medial do calcâneo. O teste isolado não define a causa de toda dor no calcanhar.', ['plantar'],'supine',[
- step('Apoiar o pé','Com o pé relaxado, estabilize o antepé e localize o hálux.',{},'','forefoot'),
+ 'A cena ilustra a extensão do hálux sem carga, com o paciente deitado. Os dedos vizinhos podem ficar sob a mão. Isole o hálux. Considere também a dor nos primeiros passos e a palpação plantar medial do calcâneo.', ['plantar'],'supine',[
+ step('Apoiar o pé','Com o pé relaxado, estabilize o antepé junto à cabeça do primeiro metatarso e localize o hálux.',{},'','forefoot'),
  step('Estender o hálux','Leve passivamente o hálux para cima na articulação metatarsofalângica e pergunte sobre dor no calcanhar.',{hallux:55},'hallux-up','forefoot')]),
  make('thompson','Tornozelo','Thompson–Simmonds · Aquiles',
  ['Teste de Thompson','Teste de Simmonds','Teste de compressão da panturrilha'],
@@ -302,8 +315,8 @@ export const MANEUVERS = [
  'Reprodução de sintomas radiculares durante elevação passiva do membro inferior.',
  'Reprodução da dor irradiada habitual para a perna durante a elevação, distinta de simples tensão posterior da coxa.',
  'Mantenha o joelho estendido e não force além do tolerado. Interprete com força, sensibilidade e reflexos; o teste isolado tem desempenho variável.', ['back'],'supine',[
- step('Posicionar','Em decúbito dorsal, mantenha os dois joelhos estendidos.',{knee:0}),
- step('Elevar a perna','Eleve passivamente o membro testado com o joelho estendido, observando quando surge a dor irradiada.',{hF:60,knee:0},'leg-lift','ankle'),
+ step('Posicionar','Com o paciente de costas e os joelhos estendidos, sustente o calcanhar e apoie a outra mão na frente da coxa, logo acima do joelho.',{knee:0}),
+ step('Elevar a perna','Eleve devagar a perna relaxada, com o joelho estendido e a outra perna apoiada na maca. Pergunte se a dor habitual se irradia pela perna e em que ponto começa.',{hF:60,knee:0},'leg-lift','ankle'),
  step('Descer','Abaixe de modo controlado e compare com o outro lado.',{knee:0})]),
  make('gaveta-tornozelo','Tornozelo','Gaveta anterior do tornozelo',
  ['Teste da gaveta anterior do tornozelo','Teste de instabilidade talofibular anterior'],
@@ -319,7 +332,7 @@ export const MANEUVERS = [
  ['Ottawa ankle rules','Ottawa foot rules'],
  'Regra clínica para decidir sobre radiografias após trauma agudo do tornozelo ou mediopé.',
  'Com dor na zona maleolar ou do mediopé, indique radiografia se houver dor óssea nos pontos correspondentes ou incapacidade de dar quatro passos tanto imediatamente após o trauma quanto na avaliação.',
- 'Aplique os critérios separadamente para tornozelo e mediopé. A regra não avalia todas as lesões de tendões, dedos ou metatarsos distais e exige julgamento clínico quando não se aplica.', ['ottawa'],'supine',[
+ 'Aplique os critérios separadamente para tornozelo e mediopé. A animação indica regiões aproximadas e não percorre toda a borda óssea. Localize cada referência pela palpação. A regra não avalia todas as lesões de tendões, dedos ou metatarsos distais.', ['ottawa'],'supine',[
  step('Localizar a zona dolorosa','Identifique se a dor traumática está na zona maleolar, no mediopé ou em ambas.'),
  {...step('Maléolo lateral','Sustente a perna. Na dor maleolar, palpe a borda posterior dos 6 cm distais da fíbula e a ponta do maléolo lateral.',{hF:10,knee:10}),caption:'Sustente a perna. Na dor maleolar, palpe a borda posterior dos 6 cm distais da fíbula e a ponta do maléolo.'},
  step('Maléolo medial','Palpe também a borda posterior dos 6 cm distais da tíbia e a ponta do maléolo medial.',{hF:10,knee:10}),

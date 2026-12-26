@@ -19,27 +19,45 @@ function support(table,rig) {
 // inspection of a frozen frame. Feeding a moved knee into the reach solver
 // would drag the other character along, or reject an unreachable grip.
 export function inspectionScene({manual=false}={}) {
-  let inputs,changes, channels, overrides, posing;
+  let inputs,changes, channels, overrides, posing, baseline;
   function prepare(state) {
     changes=state.variant?JSON.parse(state.variant):{};
     inputs={};
     overrides={};
+    baseline={};
     return channels={};
+  }
+  function inspect(role,edits) {
+    const frame=inspectPose(...inputs[role],edits,manual);
+    if(manual) {
+      const inspection={rig:frame.rig,key:inputs[role][0]};
+      if(frame.moved) {
+        baseline[role]??=inspectPose(...inputs[role],{},true).rig.values;
+        inspection.start=baseline[role];
+        inspection.limbs=inputs[role][0].limbs;
+        const [,pose,m,side]=inputs[role];
+        inspection.grips={};
+        for(const s of [-1,1])inspection.grips[s]=handGrip(inspection.limbs[s],pose,m,side===s || m.bilateral || m.bothArms);
+      }
+      frame.skeleton.handInspection=inspection;
+    }
+    return frame;
   }
   function poseTransform(role,skeleton,pose,m,side,head) {
     if(posing)return skeleton;
     inputs[role]=[skeleton,pose,m,side,head];
-    const frame=inspectPose(...inputs[role],changes[role],manual);
+    const frame=inspect(role,changes[role]);
     channels[role]=frame.rig;
     if(!frame.moved)return frame.skeleton;
     overrides[role]=frame;
-    return skeleton;
+    return manual?{...skeleton,handInspection:{key:skeleton}}:skeleton;
   }
   function move(request,surfaces,args,scene) {
     const {role,code,value}=request;
     if(!inputs[role] || !Object.hasOwn(channels[role].values,code))return;
     const otherTag=role==='patient'?'examiner':'body';
-    const other=scene.meshes.find(mesh=>mesh.material===1 && mesh.tag===otherTag);
+    const fixed=scene.meshes.find(mesh=>mesh.material===1 && mesh.tag===otherTag);
+    const other=fixed && (surfaces.inspectSkin?.(role==='patient'?'examiner':'patient')??fixed);
     const [,pose,m,side,,table]=args[role];
     const edits={...changes[role]};
     const start=channels[role].values[code];
@@ -55,9 +73,9 @@ export function inspectionScene({manual=false}={}) {
       if(grip)editGrip(edits,channels[role].values,grip,n,relaxed);
     }
     function apply(edited,pad) {
-      const frame=inspectPose(...inputs[role],edited,true);
+      const frame=inspect(role,edited);
       const mesh=surfaces[role](frame.skeleton,pose,m,side,frame.cranial,support(pad,frame.rig));
-      return {frame,mesh};
+      return {frame,mesh:surfaces.inspectSkin?.(role)??mesh};
     }
     // Check the unconformed skin against the mattress. Seating it on the
     // support before the query would make a penetration invisible.
@@ -72,8 +90,12 @@ export function inspectionScene({manual=false}={}) {
     if(result.value===start) {
       // The examiner solver displaces both skins. Recreate that exact
       // seating before restoring any existing manual overrides.
+      // Re-enter poseTransform so the overlay also returns to the solved
+      // contact, including the original MHR digit positions.
+      posing=false;
       surfaces.patient(...args.patient);
       if(args.examiner)surfaces.examiner(...args.examiner);
+      posing=true;
       repose(surfaces,args);
       channels.accepted=previous;
       return;
@@ -84,6 +106,12 @@ export function inspectionScene({manual=false}={}) {
     channels.accepted=edits;
   }
   function repose(surfaces,args) {
+    // Freeze the fitted MHR contact against the current patient before
+    // moving either actor. Each sweep then carries that fit with the wrist.
+    if(manual && (changes.request || overrides.patient || overrides.examiner)) {
+      surfaces.inspectSkin?.('patient');
+      if(args.examiner)surfaces.inspectSkin?.('examiner');
+    }
     for(const [role,{skeleton,cranial,rig}] of Object.entries(overrides)) {
       const [,pose,m,side,,table]=args[role];
       surfaces[role](skeleton,pose,m,side,cranial,support(table,rig));

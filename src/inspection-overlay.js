@@ -8,9 +8,8 @@ const actor=m=>m.tag==='body'?'patient':m.tag;
 const clay=new WeakMap();
 function studyMesh(mesh) {
   const g=mesh.geometry;
-  if(!clay.has(g))clay.set(g,{...g,colors:null,detail:null});
+  if(!clay.has(g))clay.set(g,Object.assign(Object.create(g),{colors:null,detail:null}));
   const muted=clay.get(g);
-  muted.version=g.version;
   return {...mesh,study:true,material:0,color:'#bacbd1',specular:.02,geometry:muted};
 }
 
@@ -31,7 +30,7 @@ export function meshOverlay(renderer) {
   if(!gl)return;
   const program=gl.createProgram(),cache=new WeakMap();
   for(const [type,code] of [[gl.VERTEX_SHADER,
-    'attribute vec3 p;uniform mat4 vp;void main(){gl_Position=vp*vec4(p,1.);gl_Position.z-=0.00005;}'],
+    'attribute vec3 p,q;uniform float t;uniform mat4 vp;void main(){gl_Position=vp*vec4(mix(p,q,t),1.);gl_Position.z-=0.00005;}'],
     [gl.FRAGMENT_SHADER,'precision mediump float;void main(){gl_FragColor=vec4(.08,.20,.27,.63);}']]) {
     const shader=gl.createShader(type);
     gl.shaderSource(shader,code);gl.compileShader(shader);
@@ -39,7 +38,8 @@ export function meshOverlay(renderer) {
   }
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-  const vertex=gl.getAttribLocation(program,'p'), vp=gl.getUniformLocation(program,'vp');
+  const motion={p:gl.getAttribLocation(program,'p'),pNext:gl.getAttribLocation(program,'q')};
+  const fraction=gl.getUniformLocation(program,'t'),vp=gl.getUniformLocation(program,'vp');
   return (meshes,layers)=>{
     const bodies=meshes.filter(m=>(m.material===1 || m.study) && layers[actor(m)].wire);
     if(!bodies.length)return;
@@ -62,9 +62,7 @@ export function meshOverlay(renderer) {
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(edges),gl.STATIC_DRAW);
         cache.set(indices,{buffer,count:edges.length});
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER,renderer.geometry(geometry).positions);
-      gl.enableVertexAttribArray(vertex);
-      gl.vertexAttribPointer(vertex,3,gl.FLOAT,false,0,0);
+      renderer.bindMotion(renderer.geometry(geometry),motion,fraction);
       const {buffer,count}=cache.get(indices);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);
       gl.drawElements(gl.LINES,count,gl.UNSIGNED_SHORT,0);

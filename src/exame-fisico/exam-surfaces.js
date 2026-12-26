@@ -119,7 +119,7 @@ function actor(body,source,groom,role,options,hands) {
   let pending;
   function pose(...args) {
     const geo=items.pose(...args.slice(0,5));
-    const bare=role==='patient' && ['Pé','Tornozelo','Joelho','Quadril'].includes(args[2].joint);
+    const bare=role==='patient' && (args[2].id==='lasegue' || ['Pé','Tornozelo','Joelho','Quadril'].includes(args[2].joint));
     if(role==='patient' && args[5]) {
       const table=args[5];
       args[5]={...table,padding:.008,heelLift:bare?null:items.support(table)};
@@ -148,7 +148,10 @@ function actor(body,source,groom,role,options,hands) {
     if (!bare) scene.meshes.push(shoes);
     if(hands)return ()=>{scene.meshes[scene.meshes.indexOf(mesh)]=hands.present(mesh,args);};
   }
-  return {pose,dress};
+  // A sweep needs the current skin before clothing. Do not consume pending
+  // here: the same actor still has to be dressed after the edit is accepted.
+  const inspectSkin=()=>hands?hands.present(pending.mesh,pending.args):pending.mesh;
+  return {pose,dress,inspectSkin};
 }
 
 async function read(url) {
@@ -178,16 +181,18 @@ export async function loadExamContacts(options={}) {
 // Use the complete studio bind in the player. Finish contacts on exposed
 // skin before the two independently simulated outfits follow the pose.
 export async function loadExamSurfaces(options={}) {
-  // Manual maneuver inspection addresses the original contact vertices.
+  // Legacy offline pose transformers can address the original HM08 vertices.
+  // The studio requests the same MHR skin and joint centres as the player.
   const [{body,source,groom},hand]=await Promise.all([
     loadModel(options),
-    options.hand??(options.poseTransform?null:read(new URL('./mhr-hand.glb',import.meta.url))),
+    options.hand??(options.poseTransform && !options.inspectHands?null:read(new URL('./mhr-hand.glb',import.meta.url))),
   ]);
   const hands=hand?examHands(body,hand):null;
   const patient=actor(body,source,groom,'patient',options,hands?.('patient'));
   let examiner,elapsed=0;
   return {
     advance(dt) { elapsed=dt; },
+    inspectSkin(role) { return (role==='patient'?patient:examiner).inspectSkin(); },
     patient:patient.pose,
     examiner(...args) {
       examiner??=actor(body,source,groom,'examiner',options,hands?.('examiner'));

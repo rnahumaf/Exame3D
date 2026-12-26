@@ -8,6 +8,8 @@ import { moveThumb, thumbMotion } from './extremities.js';
 const pitch=.019, width=24;
 const cell=x=>Math.floor(x/pitch)+width/2;
 const bucket=(x,y,z)=>x+width*(y+width*z);
+const offsets=[0,-1,1];
+const distance2=(x,offset)=>offset===0?0:(offset<0?x:pitch-x)**2;
 
 function adjacency({positions,indices}) {
   const head=new Int32Array(positions.length/3).fill(-1), next=new Int32Array(indices.length);
@@ -47,13 +49,25 @@ export class GripSkin {
   // fields. Edges matter around the patella and below the heel.
   sample(x,y,z) {
     const {bins,center,next,patient:{positions:p,normals:n,indices},links}=this;
-    const a=cell(x-center[0]),b=cell(y-center[1]),c=cell(z-center[2]);
+    const px=x-center[0],py=y-center[1],pz=z-center[2];
+    const a=cell(px),b=cell(py),c=cell(pz);
+    const fx=px-(a-width/2)*pitch,fy=py-(b-width/2)*pitch,fz=pz-(c-width/2)*pitch;
     let best=pitch*pitch,nearest=-1;
-    for(let k=c-1;k<=c+1;k++) for(let j=b-1;j<=b+1;j++) {
-      const start=bucket(a-1,j,k);
-      for(let key=start;key<=start+2;key++) for(let i=bins[key];i>=0;i=next[i/3]) {
-        const d=(p[i]-x)**2+(p[i+1]-y)**2+(p[i+2]-z)**2;
-        if(d<best) {best=d;nearest=i;}
+    // Native MHR hands can have hundreds of vertices per cell. Start
+    // inside the query cell and skip boxes farther than the current hit.
+    for(const k of offsets) {
+      const dz=distance2(fz,k);
+      if(dz>=best)continue;
+      for(const j of offsets) {
+        const yz=dz+distance2(fy,j);
+        if(yz>=best)continue;
+        for(const h of offsets) {
+          if(yz+distance2(fx,h)>=best)continue;
+          for(let i=bins[bucket(a+h,b+j,c+k)];i>=0;i=next[i/3]) {
+            const d=(p[i]-x)**2+(p[i+1]-y)**2+(p[i+2]-z)**2;
+            if(d<best) {best=d;nearest=i;}
+          }
+        }
       }
     }
     if(nearest<0) return Infinity;
@@ -147,11 +161,14 @@ export function closeGrip(field,patient,world,{hand,contact,wrapped},skeleton,ef
   }
   const active=[];
   pads.forEach((pad,part)=>{
-    if(pad.gap>=.011)return;
+    // The broad palmar patch can seat around a convex heel over more
+    // travel than the smaller, independently articulated digital pads.
+    const reach=part===0?pitch:.011;
+    if(pad.gap>=reach)return;
     const load=loadAt(id,progress,contact,part,effort);
-    const engagement=smooth(clamp((.011-pad.gap)/.005,0,1));
+    const engagement=smooth(clamp((reach-pad.gap)/.005,0,1));
     pad.depth=engagement*clamp(.0006+.0025*load-.42*Math.min(0,pad.gap),0,.004);
-    pad.travel=engagement*clamp(.00035-pad.depth-pad.gap,-.008,.006);
+    pad.travel=engagement*clamp(.00035-pad.depth-pad.gap,part===0?-.012:-.008,.006);
     pad.radius=part===0?.036:part===1?.021:.018;
     active.push(pad);
   });

@@ -110,6 +110,8 @@ function approach(contact, { wrist }) {
     angles = mix(prior.angles, angles);
     offset = mix(prior.offset, offset);
     const arc = 4*blend*(1-blend);
+    // Clear the heel with the forearm on the way to the medial malleolus.
+    if (seat?.heelClearance) offset[2] += seat.heelClearance*arc;
     if (from.seat?.lateral) {
       // Withdraw laterally and lift clear of the crossed leg before
       // turning the palm over. The support moves continuously to the knee.
@@ -137,7 +139,7 @@ function approach(contact, { wrist }) {
 
 function settleHand(field, hand, patient, limb, contact, opposition, seat = approach(contact, limb)) {
   const { wrist, normal, position } = seat;
-  field.project(patient, position, normal);
+  field.project(patient, position, normal, contact.seat?.maxHeight);
   const curl = Array(4).fill(limb.grip);
   // Close each digit until the pad meets the surface. Keep prescribed
   // fingertip poses and the open hand during approach.
@@ -179,7 +181,7 @@ function settleHand(field, hand, patient, limb, contact, opposition, seat = appr
 // The wrist blends two bones. Resolve the remaining error on the *posed*
 // triangles, sharing a few millimetres of compliance between the two skins.
 function compress(field, patient, world, { hand, normal, position, contact }, effort, rest) {
-  field.project(patient, position, normal);
+  field.project(patient, position, normal, contact.seat?.maxHeight);
   for (let i = 0; i < hand.vertices.length; i++) {
     const v = hand.vertices[i];
     for (let j = 0; j < 3; j++) hand.world[3*i+j] = world[v+j];
@@ -245,7 +247,13 @@ function supportArm(seatArm, skeleton, contact, wrist, { positions }) {
     for (let i = -5; i <= 5; i++) {
       if (!i) continue;
       const a = start+i*step, candidate = seatArm(limb, wrist, a), test = cost(candidate, a);
-      if (test < score) { score = test; angle = a; }
+      // An invalid shoulder rotation can win the clearance search on the
+      // opposite side of the arm. Clamping it afterwards flips the elbow
+      // even while the wrist barely moves. Stay on a feasible solution.
+      if (test < score && shoulderFits(skeleton.root, candidate.shoulder, contact.side)) {
+        score = test;
+        angle = a;
+      }
     }
   }
   return seatClearArm(seatArm, skeleton, contact, wrist, angle);
@@ -349,7 +357,9 @@ export function contactSolver(model, mhrHands = false) {
         const wrist = [...limb.wrist];
         const depth = field.depth(...target);
         // Effective pulp beyond the terminal joint on each hand mesh.
-        const pad = mhrHands ? FINGER.radii[2] : .002;
+        // At the wrist crease the MHR pulp projects beyond the analytic
+        // fingertip radius when the distal phalanx strikes obliquely.
+        const pad = mhrHands ? FINGER.radii[2] + .0021 : .002;
         const shift = clamp(depth + pad, -seatTravel, seatTravel);
         wrist.splice(12, 3, ...add(origin(wrist), scale(normal, shift)));
         const arm = seatArm(limb, wrist);
@@ -365,10 +375,12 @@ export function contactSolver(model, mhrHands = false) {
         grips.push({ hand:hands[s], contact:c, wrapped });
         continue;
       }
-      let grip = settleHand(field, hands[s], patient, limb, c, opposition);
+      const seat = !model.quads && c.seat?.compact
+        ? { ...c, seat: { ...c.seat, ...c.seat.compact } } : c;
+      let grip = settleHand(field, hands[s], patient, limb, seat, opposition);
       let arm = supportArm(seatArm, skeleton, c, grip.wrist, patient);
       for (let i = 0; i < 2 && alignWrist(arm, s); i++) {
-        grip = settleHand(field, hands[s], patient, limb, c, opposition, grip);
+        grip = settleHand(field, hands[s], patient, limb, seat, opposition, grip);
         arm = supportArm(seatArm, skeleton, c, grip.wrist, patient);
       }
       alignWrist(arm, s);

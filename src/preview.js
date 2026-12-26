@@ -3,13 +3,13 @@ import { inspector } from './inspection.js';
 import { OrbitCamera, SceneRenderer } from './manobras-vestibulares/engine.js';
 import { MANEUVERS } from './exame-fisico/data.js';
 import { cameraPreset } from './exame-fisico/rig.js';
-import { catalog, frameAt } from './exame-fisico/runtime.js';
+import { catalog, frameAt, postureCut } from './exame-fisico/runtime.js';
 import { intervalsForSpeed, motionPulse, poseStream } from './exame-fisico/pose-stream.js';
 
 export { catalog };
 
 export function preview(canvas, state, update, fail) {
-  let pending, last, stopped, reset = !state.orbit;
+  let pending, last, stopped, reset = !state.orbit, shown;
   const schedule = () => {
     if (!pending && !stopped) pending=requestAnimationFrame(draw);
   };
@@ -53,10 +53,16 @@ export function preview(canvas, state, update, fail) {
         if(state.request)schedule();
       }
       const scene=frameAt({...state,pulse:motionPulse(state.progress,id)},surfaces);
+      if (shown?.id===id && postureCut(id,shown.progress,state.progress)) {
+        delete state.handView;
+        reset=true;
+      }
+      shown={id,progress:state.progress};
       if (reset) {
         camera.offset=[0,0,0];
         const m=MANEUVERS.find(m=>m.id===id);
-        if (m) Object.assign(camera,cameraPreset(m,side));
+        const posture=m?.steps[Math.ceil(state.progress-1e-8)]?.posture;
+        if (m) Object.assign(camera,cameraPreset(posture?{...m,posture}:m,side));
         else camera.set('iso');
         reset=false;
       }

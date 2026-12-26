@@ -344,10 +344,14 @@ function handFolds(model, arm, shaft) {
   function smoothPatch(world,patch,count,coefficient) {
     for(const v of patch)weights[v.i/3]=coefficient(v);
     for(let step=0;step<count;step++) {
-      for(const {i,ring} of patch) for(let k=0;k<3;k++) {
-        let sum=0;
-        for(const v of ring)sum+=world[v+k];
-        tmp[i+k]=lerp(world[i+k],sum/ring.length,weights[i/3]);
+      for(const {i,ring} of patch) {
+        const w=weights[i/3];
+        if(!w){tmp[i]=world[i];tmp[i+1]=world[i+1];tmp[i+2]=world[i+2];continue;}
+        let x=0,y=0,z=0;
+        for(const v of ring){x+=world[v];y+=world[v+1];z+=world[v+2];}
+        tmp[i]=lerp(world[i],x/ring.length,w);
+        tmp[i+1]=lerp(world[i+1],y/ring.length,w);
+        tmp[i+2]=lerp(world[i+2],z/ring.length,w);
       }
       for(const {i} of patch) for(let k=0;k<3;k++)world[i+k]=tmp[i+k];
     }

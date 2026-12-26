@@ -114,10 +114,11 @@ export function bindHands(model,bytes) {
   function pose(geometry,source,control,rig,constrain) {
     const {positions:p,normals:tmp}=geometry;
     copyBody(p,source.positions);
-    for(const {side,offset} of hands) {
-      asset.pose(p,offset,side,control(side),rig);
+    for(const hand of hands) {
+      hand.joints=asset.pose(p,hand.offset,hand.side,control(hand.side));
     }
     constrain?.(ids.length);
+    if(rig)for(const hand of hands)asset.placeRig(hand.joints,hand.side,rig);
     for(let pass=0;pass<8;pass++) {
       for(const {i,ring,weight} of patch)for(let k=0;k<3;k++) {
         let sum=0;
@@ -134,5 +135,5 @@ export function bindHands(model,bytes) {
     for(let i=0;i<shadow.length;i++)result.set(input.subarray(shadow[i],shadow[i]+6),6*i);
     return result;
   }
-  return {positions:rest,indices,quads,pose,scalp,createGeometry,ids,shadow};
+  return {positions:rest,indices,quads,pose,scalp,createGeometry,ids,shadow,hands,asset};
 }

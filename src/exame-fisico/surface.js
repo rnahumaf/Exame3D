@@ -297,7 +297,7 @@ export async function loadBodySurfaces(options = {}) {
   return {
     advance(seconds) { dt = seconds; },
     patient(skeleton, pose, m, side, cranial, table) {
-      const bare = ['Pé', 'Tornozelo', 'Joelho', 'Quadril'].includes(m.joint);
+      const bare = m.id === 'lasegue' || ['Pé', 'Tornozelo', 'Joelho', 'Quadril'].includes(m.joint);
       if (bare) barefoot ??= bodySurface(exposed, 'patient', options);
       return (bare ? barefoot : patient)(skeleton, pose, m, side, cranial, table, null, dt);
     },

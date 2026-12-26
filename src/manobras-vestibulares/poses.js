@@ -22,7 +22,8 @@ const DIX_POSES = Object.freeze([
   {recline:90,bodyRoll:0,headYaw:45,neckExtension:20,hipFlex:0,kneeFlex:0,rootX:0,rootY:.865,rootZ:.36},
   {recline:0,bodyRoll:0,headYaw:0,neckExtension:0,hipFlex:90,kneeFlex:0,rootX:0,rootY:.865,rootZ:.36},
   {recline:0,bodyRoll:0,headYaw:-45,neckExtension:0,hipFlex:90,kneeFlex:0,rootX:0,rootY:.865,rootZ:.36},
-  {recline:90,bodyRoll:0,headYaw:-45,neckExtension:20,hipFlex:0,kneeFlex:0,rootX:0,rootY:.865,rootZ:.36}
+  {recline:90,bodyRoll:0,headYaw:-45,neckExtension:20,hipFlex:0,kneeFlex:0,rootX:0,rootY:.865,rootZ:.36},
+  {recline:0,bodyRoll:0,headYaw:0,neckExtension:0,hipFlex:90,kneeFlex:0,rootX:0,rootY:.865,rootZ:.36}
 ].map(p=>Object.freeze(p)));
 
 export const PROTOCOLS = Object.freeze({
@@ -47,15 +48,15 @@ export const PROTOCOLS = Object.freeze({
        timingNote:'Prepare o paciente antes de iniciar o movimento.',
        hint:'Cabeça gira; tronco não acompanha.'},
       {short:'Deitar',title:'Deite mantendo a rotação',
-       caption:'Deite o paciente de costas. Sustente a cabeça além da borda da maca, a 45° à direita e em extensão de 20°.',
-       text:'Conduza o paciente ao decúbito dorsal, mantendo os 45° à direita e cerca de 20° de extensão cervical. Sustente a cabeça além da borda da maca.',
+       caption:'Sustente a cabeça a 45° à direita e deite o paciente rapidamente, com controle. Além da borda da maca, mantenha cerca de 20° de extensão cervical.',
+       text:'Sustente a cabeça desde o início da descida. Leve o paciente rapidamente ao decúbito dorsal, com controle, mantendo a rotação de 45° à direita. Apoie a cabeça além da borda da maca, com cerca de 20° de extensão cervical.',
        focus:'A posição final corresponde à posição de Dix–Hallpike à direita. Aqui ela integra o tratamento.',
        head:'45° D · extensão 20°',trunk:'Decúbito dorsal',hold:'30–60 s',holdMin:30,holdMax:60,
        timingNote:'Mantenha por 30–60 segundos, idealmente até cessar vertigem e nistagmo.',
        hint:'Não desfaça a rotação ao deitar.'},
       {short:'Girar',title:'Agora, só a cabeça vai à esquerda',
-       caption:'Sem erguer a cabeça, gire-a 90° para a esquerda, até ficar a 45° à esquerda. Mantenha o tronco de costas.',
-       text:'Sem levantar a cabeça, gire-a 90° para a esquerda. Ela sai de 45° à direita e termina a 45° à esquerda. O tronco continua de costas.',
+       caption:'Sem erguer a cabeça, gire-a 90° para a esquerda, até ficar a 45° à esquerda. Mantenha a extensão cervical e o tronco de costas.',
+       text:'Com a cabeça apoiada e ainda em extensão de 20°, gire-a 90° para a esquerda. Ela sai de 45° à direita e termina a 45° à esquerda. O tronco continua de costas.',
        focus:'90° é o deslocamento entre as posições. A posição final da cabeça é 45° à esquerda, não 90°.',
        head:'45° à esquerda',trunk:'Ainda de costas',hold:'30–60 s',holdMin:30,holdMax:60,
        timingNote:'Permaneça na posição por 30–60 segundos.',
@@ -119,10 +120,10 @@ export const PROTOCOLS = Object.freeze({
        timingNote:'Observe por 30–60 segundos ou até a resposta cessar.',
        hint:'Esta é a posição clássica de Dix-Hallpike à direita.'},
       {short:'Sentar',title:'Volte a sentar antes de trocar de lado',
-       caption:'Ajude o paciente a sentar. Aguarde até que se estabilize e observe se há vertigem ou nistagmo de reversão.',
-       text:'Retorne o paciente à posição sentada e aguarde a estabilização. Pergunte se houve vertigem e note eventual nistagmo de reversão.',
+       caption:'Sustente a cabeça a 45° à direita durante a subida. Centralize-a com o paciente sentado e aguarde a estabilização.',
+       text:'Ajude o paciente a sentar, mantendo a cabeça a 45° à direita durante a subida. Observe os olhos e pergunte se há vertigem. Quando o paciente estiver sentado, centralize a cabeça e aguarde a estabilização.',
        focus:'Esse retorno ajuda a separar a resposta da direita antes de partir para a esquerda.',
-       head:'Neutra ou centralizando',trunk:'Sentado',hold:'20–30 s',holdMin:20,holdMax:30,
+       head:'45° à direita até sentar, depois neutra',trunk:'Sentado',hold:'20–30 s',holdMin:20,holdMax:30,
        timingNote:'Aguarde alguns segundos até o paciente estabilizar.',
        hint:'Só então siga para o outro lado.'},
       {short:'Esquerda',title:'Agora gire 45° para a esquerda',
@@ -133,12 +134,19 @@ export const PROTOCOLS = Object.freeze({
        timingNote:'Movimento preparatório, sem espera prolongada.',
        hint:'A partir daqui, repete-se a mesma lógica do lado oposto.'},
       {short:'Testar E',title:'Deite rapidamente para testar a esquerda',
-       caption:'Deite o paciente rapidamente. Mantenha 45° à esquerda e 20° de extensão. Compare olhos e sintomas com o outro lado.',
-       text:'Leve o paciente rapidamente ao decúbito dorsal, mantendo os 45° à esquerda e a extensão cervical. Observe olhos e sintomas, e compare com a resposta obtida à direita.',
+       caption:'Deite o paciente rapidamente. Sustente a cabeça a 45° à esquerda e em extensão de 20°. Compare os olhos e os sintomas com o outro lado.',
+       text:'Leve o paciente rapidamente ao decúbito dorsal, sustentando a cabeça a 45° à esquerda e em extensão de cerca de 20°. Observe os olhos e pergunte sobre os sintomas.',
        focus:'Compare com a direita. Observe se há vertigem e nistagmo com componente vertical para cima e torção para a orelha esquerda.',
        head:'45° E · extensão 20°',trunk:'Decúbito dorsal',hold:'30–60 s',holdMin:30,holdMax:60,
        timingNote:'Observe por 30–60 segundos e compare com o lado direito.',
-       hint:'Compare o padrão de nistagmo e os sintomas observados em cada lado.'}
+       hint:'Compare o padrão de nistagmo e os sintomas observados em cada lado.'},
+      {short:'Concluir',title:'Ajude o paciente a sentar novamente',
+       caption:'Sustente a cabeça a 45° à esquerda durante a subida. Centralize-a com o paciente sentado e aguarde a estabilização.',
+       text:'Ajude o paciente a sentar, mantendo a cabeça a 45° à esquerda durante a subida. Observe os olhos e pergunte se há vertigem. Quando o paciente estiver sentado, centralize a cabeça e aguarde a estabilização.',
+       focus:'Observe se o nistagmo se inverte no retorno à posição sentada.',
+       head:'45° à esquerda até sentar, depois neutra',trunk:'Sentado',hold:'Estabilizar',holdMin:0,holdMax:0,
+       timingNote:'Aguarde até o paciente ficar estável.',
+       hint:'Compare a resposta dos dois lados.'}
     ]),
     defaultPoses:DIX_POSES
   })
@@ -167,5 +175,14 @@ export function poseAt(progress, poses) {
   const max=Math.max(0,poses.length-1),p=clamp(progress,0,max),i=Math.min(max-1,Math.floor(p)),t=max===0?0:smooth(p-i);
   if(i<0)return {...poses[0]};
   if(p>=max)return {...poses[max]};
+  // Each Dix-Hallpike return contains two motions. Keep the tested yaw
+  // throughout the rise and recenter only when upright. Fractions are
+  // animation progress, independent of clinical observation times.
+  if(poses===DIX_POSES && (i===2 || i===5)) {
+    const riseEnd=.7, fraction=p-i;
+    const rise=smooth(Math.min(1,fraction/riseEnd));
+    const center=smooth(Math.max(0,(fraction-riseEnd)/(1-riseEnd)));
+    return Object.fromEntries(POSE_KEYS.map(k=>[k,lerp(poses[i][k],poses[i+1][k],k==='headYaw'?center:rise)]));
+  }
   return Object.fromEntries(POSE_KEYS.map(k=>[k,lerp(poses[i][k],poses[i+1][k],t)]));
 }

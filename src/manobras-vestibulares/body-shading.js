@@ -37,7 +37,7 @@ float occlusion(vec3 n) {
     float d = max(.0002, length(v));
     sum += max((dot(v, cameraN) - .00065) / d - .075, 0.0) * (1.0 - smoothstep(.004, .138, d));
   }
-  return exp(-1.84 * sum / float(samples));
+  return exp(-2.68 * sum / float(samples));
 }
 
 // Smooth, non-repeating variation in rest coordinates.
